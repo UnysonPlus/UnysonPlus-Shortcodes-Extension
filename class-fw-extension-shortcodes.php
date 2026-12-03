@@ -112,6 +112,11 @@ class FW_Extension_Shortcodes extends FW_Extension
 		// Injects via fw_shortcode_get_options + emits scoped inline CSS.
 		require_once dirname( __FILE__ ) . '/includes/shortcode-effects-helper.php';
 
+		// Page-builder picker curation: show a curated "essentials" set of element
+		// tiles (the rest reachable via the Shortcodes Library). Tile-layer only --
+		// hidden elements stay registered, so existing content renders and edits.
+		require_once dirname( __FILE__ ) . '/includes/picker-curation.php';
+
 		// Per-device image fields (focal point, crop per device, tablet/phone image)
 		// + the reader that turns them into fw_image_tag()'s <picture> spec.
 		require_once dirname( __FILE__ ) . '/includes/responsive-image-fields.php';
@@ -219,11 +224,29 @@ class FW_Extension_Shortcodes extends FW_Extension
 			$result[ $tag ] = $meta;
 		}
 
+		// Active-theme customizations tree: where the Shortcodes Library installs, and
+		// where a developer hand-writes a site-specific shortcode. The runtime loader
+		// scans this tree (between core and uploads), so the settings list must see it
+		// too -- otherwise a Library-installed element runs on the site yet is invisible
+		// here: it can never be enabled/disabled and never enters the "known" universe,
+		// and the uploads installer's collision check (which calls this method) would let
+		// a new upload silently shadow it.
+		$theme_path = get_stylesheet_directory() . '/framework-customizations/extensions/shortcodes/shortcodes';
+		$theme_uri  = get_stylesheet_directory_uri() . '/framework-customizations/extensions/shortcodes/shortcodes';
+		if ( file_exists( $theme_path ) ) {
+			foreach ( $this->_scan_shortcode_folder( $theme_path, $theme_uri, 'theme', false ) as $tag => $meta ) {
+				// Core wins (loader precedence is core > theme > uploads).
+				if ( ! isset( $result[ $tag ] ) ) {
+					$result[ $tag ] = $meta;
+				}
+			}
+		}
+
 		// User-installed shortcodes (uploads dir).
 		$user_dir = self::get_user_shortcodes_dir();
 		if ( $user_dir && file_exists( $user_dir['path'] ) ) {
 			foreach ( $this->_scan_shortcode_folder( $user_dir['path'], $user_dir['uri'], 'uploaded', true ) as $tag => $meta ) {
-				// A core tag of the same name wins (matches loader behaviour).
+				// A core or theme tag of the same name wins (matches loader behaviour).
 				if ( ! isset( $result[ $tag ] ) ) {
 					$result[ $tag ] = $meta;
 				}

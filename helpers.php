@@ -140,7 +140,8 @@ function fw_flexbox_alias_for_depth( $depth ) {
  * @since 3.0.x
  */
 function fw_sc_bp_layers() {
-	return array( 'base' => '', 'md' => '-md', 'lg' => '-lg', 'xl' => '-xl' );
+	// The tiers this site edits (breakpoints.php): base / md / lg / xl, plus sm / xxl / xxxl with More screen sizes.
+	return function_exists( 'fw_breakpoint_layers' ) ? fw_breakpoint_layers() : array( 'base' => '', 'md' => '-md', 'lg' => '-lg', 'xl' => '-xl' );
 }
 
 /**
@@ -163,19 +164,16 @@ function fw_sc_bp_layers() {
  * @since 3.0.x
  */
 function fw_sc_resp_value( $atts, $key, $default = '' ) {
-	$v = fw_akg( $key, $atts, null );
+	$v    = fw_akg( $key, $atts, null );
+	$keys = function_exists( 'fw_breakpoint_keys' ) ? fw_breakpoint_keys() : array( 'base', 'md', 'lg', 'xl' );
+	$out  = array_fill_keys( $keys, '' );
 	if ( is_array( $v ) ) {
-		return array(
-			'base' => isset( $v['base'] ) ? (string) $v['base'] : $default,
-			'md'   => isset( $v['md'] )   ? (string) $v['md']   : '',
-			'lg'   => isset( $v['lg'] )   ? (string) $v['lg']   : '',
-			'xl'   => isset( $v['xl'] )   ? (string) $v['xl']   : '',
-		);
+		foreach ( $keys as $k ) {
+			if ( isset( $v[ $k ] ) && is_scalar( $v[ $k ] ) ) { $out[ $k ] = (string) $v[ $k ]; }
+		}
+		if ( ! isset( $v['base'] ) ) { $out['base'] = $default; }
+		return $out;
 	}
-	return array(
-		'base' => ( $v === null || $v === '' ) ? $default : (string) $v,
-		'md'   => '',
-		'lg'   => '',
-		'xl'   => '',
-	);
+	$out['base'] = ( $v === null || $v === '' ) ? $default : (string) $v;
+	return $out;
 }

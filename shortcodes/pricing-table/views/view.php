@@ -229,6 +229,9 @@ if ( ! function_exists( 'sc_pt_render' ) ) {
 					if ( $url !== '' ) { $offer['url'] = $url; }
 					$prod['offers'] = $offer;
 				}
+				// Google treats a Product as a merchant listing and flags it without an image: use the page's featured image.
+				$pimg = get_the_post_thumbnail_url( get_the_ID(), 'full' );
+				if ( $pimg ) { $prod['image'] = $pimg; }
 				echo '<script type="application/ld+json">' . wp_json_encode( $prod, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES ) . '</script>' . "
 ";
 			}

@@ -48,9 +48,17 @@ if ( in_array( $w_phone, $rw_valid, true ) ) {
     } ) );
     $w_tokens[] = $col_token( '', $w_phone );
 }
-if ( in_array( $w_tablet, $rw_valid, true ) )  { $w_tokens[] = $col_token( 'md', $w_tablet ); }
-if ( in_array( $w_desktop, $rw_valid, true ) ) { $w_tokens[] = $col_token( 'lg', $w_desktop ); }
-if ( in_array( $w_xl, $rw_valid, true ) )      { $w_tokens[] = $col_token( 'xl', $w_xl ); }
+// Every other active tier (breakpoints.php; Phone landscape / Wide / Full HD with More screen sizes). A width set
+// for Phone landscape replaces the column's own fw-col-sm-* token, like the phone width replaces the base one.
+foreach ( fw_sc_bp_layers() as $c_tier => $c_infix ) {
+    if ( $c_tier === 'base' ) { continue; }
+    $c_v = (string) ( isset( $cw[ $c_tier ] ) && is_scalar( $cw[ $c_tier ] ) ? $cw[ $c_tier ] : '' );
+    if ( ! in_array( $c_v, $rw_valid, true ) ) { continue; }
+    if ( $c_tier === 'sm' ) {
+        $w_tokens = array_values( array_filter( $w_tokens, function ( $t ) { return ! preg_match( '/^fw-col-sm(-\d+)?$/', $t ); } ) );
+    }
+    $w_tokens[] = $col_token( $c_tier, $c_v );
+}
 
 $width_class = implode( ' ', $w_tokens );
 
@@ -142,7 +150,7 @@ if ( ! is_array( $order_resp ) ) {
 }
 $order_valid   = array( 'first', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', 'last' );
 $order_classes = array();
-foreach ( array( 'base' => '', 'md' => '-md', 'lg' => '-lg', 'xl' => '-xl' ) as $layer => $infix ) {
+foreach ( fw_sc_bp_layers() as $layer => $infix ) {
     $ov = isset( $order_resp[ $layer ] ) ? (string) $order_resp[ $layer ] : '';
     if ( in_array( $ov, $order_valid, true ) ) {
         $order_classes[] = 'fw-order' . $infix . '-' . $ov;
@@ -178,10 +186,10 @@ $o_phone = (string) ( isset( $co['base'] ) ? $co['base'] : '' );
 $o_tab   = (string) ( isset( $co['md'] )   ? $co['md']   : '' );
 $o_desk  = (string) ( isset( $co['lg'] )   ? $co['lg']   : '' );
 $o_xl    = (string) ( isset( $co['xl'] )   ? $co['xl']   : '' );
-if ( in_array( $o_phone, $offset_valid, true ) ) { $outer_extra[] = 'fw-offset-' . $o_phone; }
-if ( in_array( $o_tab, $offset_valid, true ) )   { $outer_extra[] = 'fw-offset-md-' . $o_tab; }
-if ( in_array( $o_desk, $offset_valid, true ) )  { $outer_extra[] = 'fw-offset-lg-' . $o_desk; }
-if ( in_array( $o_xl, $offset_valid, true ) )    { $outer_extra[] = 'fw-offset-xl-' . $o_xl; }
+foreach ( fw_sc_bp_layers() as $o_tier => $o_infix ) { // every active tier (breakpoints.php)
+    $o_v = (string) ( isset( $co[ $o_tier ] ) && is_scalar( $co[ $o_tier ] ) ? $co[ $o_tier ] : '' );
+    if ( in_array( $o_v, $offset_valid, true ) ) { $outer_extra[] = 'fw-offset' . $o_infix . '-' . $o_v; }
+}
 
 // Column self vertical alignment within the row — now per-device: array( base, md, lg ).
 // Each set layer emits align-self{-bp}-{v}. 'default' maps to no class (natural stretch).
@@ -217,6 +225,13 @@ $content_v = isset( $content_v_resp['base'] ) ? (string) $content_v_resp['base']
 $cv_md     = isset( $content_v_resp['md'] )   ? (string) $content_v_resp['md']   : '';
 $cv_lg     = isset( $content_v_resp['lg'] )   ? (string) $content_v_resp['lg']   : '';
 $cv_xl     = isset( $content_v_resp['xl'] )   ? (string) $content_v_resp['xl']   : '';
+// Every active tier above base (breakpoints.php: md / lg / xl, plus sm / xxl / xxxl with More screen sizes).
+$c_tiers = array_values( array_diff( array_keys( fw_sc_bp_layers() ), array( 'base' ) ) );
+$ch_t = array(); $cv_t = array();
+foreach ( $c_tiers as $t ) {
+    $ch_t[ $t ] = isset( $content_h_resp[ $t ] ) ? (string) $content_h_resp[ $t ] : '';
+    $cv_t[ $t ] = isset( $content_v_resp[ $t ] ) ? (string) $content_v_resp[ $t ] : '';
+}
 $direction = (string) fw_akg( 'content_direction', $atts, 'column' );
 $is_row    = ( $direction === 'row' );
 // Content Order — reverse the elements. Adapts to the direction below.
@@ -239,7 +254,15 @@ $rev_xl_st = ( isset( $order_raw['xl'] ) && $order_raw['xl'] !== '' );
 $rev_md    = $rev_md_st ? ( $order_raw['md'] === 'yes' ) : $rev_base;
 $rev_lg    = $rev_lg_st ? ( $order_raw['lg'] === 'yes' ) : $rev_md;
 $rev_xl    = $rev_xl_st ? ( $order_raw['xl'] === 'yes' ) : $rev_lg;
-$order_ok  = ( $rev_base || $rev_md_st || $rev_lg_st || $rev_xl_st ); // any Reverse layer set
+$order_ok  = $rev_base; // any Reverse layer set
+$rev_t     = array(); // effective reverse per active tier above base
+$r_prev    = $rev_base;
+foreach ( $c_tiers as $t ) {
+    $st = ( isset( $order_raw[ $t ] ) && $order_raw[ $t ] !== '' );
+    if ( $st ) { $order_ok = true; }
+    $r_prev = $st ? ( $order_raw[ $t ] === 'yes' ) : $r_prev;
+    $rev_t[ $t ] = $r_prev;
+}
 // Cross-axis values (align-items) accept only start/center/end; main-axis values
 // (justify-content) additionally accept the distribute set (between/around/evenly).
 $cv_ok      = in_array( $content_v, array( 'start','center','end','between','around','evenly' ), true ); // content_v on main axis (column)
@@ -258,11 +281,13 @@ $gap_base = preg_replace( '/[^a-z0-9_-]/i', '', (string) ( isset( $gap_resp['bas
 $gap_md   = preg_replace( '/[^a-z0-9_-]/i', '', (string) ( isset( $gap_resp['md'] )   ? $gap_resp['md']   : '' ) );
 $gap_lg   = preg_replace( '/[^a-z0-9_-]/i', '', (string) ( isset( $gap_resp['lg'] )   ? $gap_resp['lg']   : '' ) );
 $gap_xl   = preg_replace( '/[^a-z0-9_-]/i', '', (string) ( isset( $gap_resp['xl'] )   ? $gap_resp['xl']   : '' ) );
-$gap_ok   = ( $gap_base !== '' || $gap_md !== '' || $gap_lg !== '' || $gap_xl !== '' );
+$gap_t    = array();
+foreach ( $c_tiers as $t ) { $gap_t[ $t ] = preg_replace( '/[^a-z0-9_-]/i', '', (string) ( isset( $gap_resp[ $t ] ) && is_scalar( $gap_resp[ $t ] ) ? $gap_resp[ $t ] : '' ) ); }
+$gap_ok   = ( $gap_base !== '' || implode( '', $gap_t ) !== '' );
 
 $content_align_tokens = array();
 $content_align_style  = '';
-if ( $cv_ok || $ch_main || $is_row || $gap_ok || $order_ok || $ch_md !== '' || $ch_lg !== '' || $ch_xl !== '' || $cv_md !== '' || $cv_lg !== '' || $cv_xl !== '' ) {
+if ( $cv_ok || $ch_main || $is_row || $gap_ok || $order_ok || implode( '', $ch_t ) !== '' || implode( '', $cv_t ) !== '' ) {
     $content_align_tokens[] = 'fw-flex';
 
     // Direction + Reverse (Content Order). Direction is a single value; Reverse is now a
@@ -270,14 +295,10 @@ if ( $cv_ok || $ch_main || $is_row || $gap_ok || $order_ok || $ch_md !== '' || $
     // when its effective reverse differs from the smaller layer (mobile-first cascade).
     $dir = $is_row ? 'row' : 'column';
     $content_align_tokens[] = $rev_base ? 'fw-flex-' . $dir . '-reverse' : 'fw-flex-' . $dir;
-    if ( $rev_md !== $rev_base ) {
-        $content_align_tokens[] = $rev_md ? 'fw-flex-md-' . $dir . '-reverse' : 'fw-flex-md-' . $dir;
-    }
-    if ( $rev_lg !== $rev_md ) {
-        $content_align_tokens[] = $rev_lg ? 'fw-flex-lg-' . $dir . '-reverse' : 'fw-flex-lg-' . $dir;
-    }
-    if ( $rev_xl !== $rev_lg ) {
-        $content_align_tokens[] = $rev_xl ? 'fw-flex-xl-' . $dir . '-reverse' : 'fw-flex-xl-' . $dir;
+    $r_below = $rev_base;
+    foreach ( $rev_t as $t => $r ) {
+        if ( $r !== $r_below ) { $content_align_tokens[] = 'fw-flex-' . $t . '-' . $dir . ( $r ? '-reverse' : '' ); }
+        $r_below = $r;
     }
 
     if ( $is_row ) { $content_align_tokens[] = 'fw-flex-wrap'; }
@@ -323,12 +344,12 @@ if ( $cv_ok || $ch_main || $is_row || $gap_ok || $order_ok || $ch_md !== '' || $
         $ok = in_array( $token, array( 'start', 'center', 'end', 'between', 'around', 'evenly' ), true );
         return $ok ? 'fw-justify' . $infix . '-' . $token : '';
     };
-    foreach ( array( 'md' => $ch_md, 'lg' => $ch_lg, 'xl' => $ch_xl ) as $bp => $tok ) {
+    foreach ( $ch_t as $bp => $tok ) {
         if ( $tok === '' ) { continue; }
         $cls = $ch_emit( $tok, $bp );
         if ( $cls !== '' ) { $content_align_tokens[] = $cls; }
     }
-    foreach ( array( 'md' => $cv_md, 'lg' => $cv_lg, 'xl' => $cv_xl ) as $bp => $tok ) {
+    foreach ( $cv_t as $bp => $tok ) {
         if ( $tok === '' ) { continue; }
         $cls = $cv_emit( $tok, $bp );
         if ( $cls !== '' ) { $content_align_tokens[] = $cls; }
@@ -337,9 +358,7 @@ if ( $cv_ok || $ch_main || $is_row || $gap_ok || $order_ok || $ch_md !== '' || $
     // Gap → per-breakpoint flex-gap utilities (base + md/lg), replacing the old inline
     // gap style so a different gap per device is possible.
     if ( $gap_base !== '' ) { $content_align_tokens[] = 'fw-gap-' . $gap_base; }
-    if ( $gap_md !== '' )   { $content_align_tokens[] = 'fw-gap-md-' . $gap_md; }
-    if ( $gap_lg !== '' )   { $content_align_tokens[] = 'fw-gap-lg-' . $gap_lg; }
-    if ( $gap_xl !== '' )   { $content_align_tokens[] = 'fw-gap-xl-' . $gap_xl; }
+    foreach ( $gap_t as $t => $g ) { if ( $g !== '' ) { $content_align_tokens[] = 'fw-gap-' . $t . '-' . $g; } }
 }
 
 // Position + Z-Index now come from the shared Advanced-tab control (element_position),
@@ -461,7 +480,7 @@ if ( ! empty( $content_align_tokens ) ) {
     // a Desktop-only "Middle" (justify-content-lg-center) needs the fill just as much as
     // a base one, and without it the wrapper stays at content height and never centres.
     $cv_dist  = array( 'start', 'center', 'end', 'between', 'around', 'evenly' );
-    $cv_any   = $cv_ok || in_array( $cv_md, $cv_dist, true ) || in_array( $cv_lg, $cv_dist, true ) || in_array( $cv_xl, $cv_dist, true );
+    $cv_any   = $cv_ok || (bool) array_intersect( array_values( $cv_t ), $cv_dist );
     if ( $cv_any && ! $is_row ) { $content_align_tokens[] = 'h-100'; }
     if ( $needs_inner ) {
         $inner_class = trim( $inner_class . ' ' . implode( ' ', $content_align_tokens ) );

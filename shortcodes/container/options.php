@@ -84,6 +84,8 @@ $options = [
 			'group_background' => [
 				'type'    => 'group',
 				'options' => [
+					// Colour mode (roadmap 8d): this part in one of Theme Settings' Colour Modes (presets/color-modes.php).
+					'color_mode' => function_exists( 'unysonplus_color_mode_option' ) ? unysonplus_color_mode_option() : array( 'type' => 'hidden', 'value' => '' ),
 					'background' => [
 						'type'  => 'background-pro',
 						'label' => __( 'Background', 'fw' ),

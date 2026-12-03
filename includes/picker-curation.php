@@ -1,0 +1,541 @@
+<?php if ( ! defined( 'FW' ) ) {
+	die( 'Forbidden' );
+}
+
+/**
+ * Page-builder picker curation.
+ *
+ * The builder registers many elements; a wall of tiles reads as "bloated". This
+ * shows a curated ESSENTIALS set in the picker and keeps the rest reachable
+ * through the Shortcodes Library. Curation hides tiles only -- a hidden element
+ * is still registered, so existing content keeps rendering and stays fully
+ * editable, and only the "add element" grid is trimmed.
+ *
+ * How the hiding works: every element tile already carries the CSS class
+ * `fw-page-builder-thumb-shortcode--<tag>` (added in Page_Builder_Item::
+ * get_thumbnails). On a builder edit screen we print a <style id="upw-sc-picker-hide">
+ * block that hides the non-essential tiles, gated by the body class
+ * `upw-sc-picker-curated`. Printing it server-side means no flash of the full
+ * grid, and the picker still trims even if the editor JS fails to load.
+ *
+ * The toolbar "Shortcodes Library" button (picker-curation.js) opens a modal
+ * that lists the non-essential elements grouped by their picker tab, each with
+ * an ACTIVATE control. Activating one removes it from the hidden set (its tile is
+ * already in the DOM, in its own tab, so it simply appears there) and persists
+ * that choice site-wide in UPW_SC_PICKER_ACTIVATED_OPTION; the JS rewrites the
+ * hide <style> live, so no reload is needed. Deactivating puts it back. Elements
+ * not yet installed are offered as a DOWNLOAD first; once downloaded they gain
+ * the same Activate control (a reload brings their freshly added tile into the
+ * picker). Essentials are always shown and are not listed in the modal.
+ *
+ * Every site is curated -- new and existing alike. Existing sites are protected
+ * by the site-wide "used" safety net: any element used on ANY page / post /
+ * template stays in the picker (shown as "In use on your site" in the Library,
+ * with no Remove), so nothing a site already uses can go missing when curation
+ * turns on; only genuinely unused elements move to the Library. The element
+ * being edited on the current page is kept visible too (per-page safety net).
+ *
+ * @since Shortcodes 1.16.34
+ */
+
+/** The builder-JSON post meta the page-builder stores its tree under. */
+if ( ! defined( 'UPW_SC_PB_META' ) ) {
+	define( 'UPW_SC_PB_META', 'fw:opt:ext:pb:page-builder:json' );
+}
+
+/** The site option that stores the resolved picker mode. */
+if ( ! defined( 'UPW_SC_PICKER_MODE_OPTION' ) ) {
+	define( 'UPW_SC_PICKER_MODE_OPTION', 'upw_sc_picker_mode' );
+}
+
+/**
+ * The site option that stores the tags the user has ACTIVATED from the Shortcodes
+ * Library -- non-essential elements they chose to add to the picker. Activated
+ * tags join the essentials: shown in the picker (in their own tab) and no longer
+ * hidden.
+ */
+if ( ! defined( 'UPW_SC_PICKER_ACTIVATED_OPTION' ) ) {
+	define( 'UPW_SC_PICKER_ACTIVATED_OPTION', 'upw_sc_picker_activated' );
+}
+
+/**
+ * The non-essential element tags the user has activated (added to the picker)
+ * from the Shortcodes Library. Sanitised list of tags.
+ *
+ * @return array list of tags
+ */
+function upw_sc_picker_activated() {
+	$list = get_option( UPW_SC_PICKER_ACTIVATED_OPTION, array() );
+	if ( ! is_array( $list ) ) {
+		return array();
+	}
+	$out = array();
+	foreach ( $list as $tag ) {
+		$tag = preg_replace( '/[^a-z0-9_]/i', '', (string) $tag );
+		if ( '' !== $tag ) {
+			$out[] = $tag;
+		}
+	}
+	return array_values( array_unique( $out ) );
+}
+
+/**
+ * The essential element tags shown in the picker by default (underscore form).
+ * Dynamic-Content and Header/Footer elements already appear only in their own
+ * editing contexts, so they are kept here too and never clutter a page picker.
+ *
+ * @return array tag => true
+ */
+function upw_sc_picker_essentials() {
+	$slugs = array(
+		// Layout / structure
+		'container', 'section', 'flexbox', 'bleed_section', 'row', 'column',
+		// Content
+		'special_heading', 'text_block', 'divider', 'table', 'toc',
+		'blockquote', 'notification', 'code_block', 'widget_area',
+		// Components
+		'button', 'icon_box', 'call_to_action', 'feature_list', 'pricing_table',
+		'testimonials', 'team_member', 'social_icons', 'posts', 'steps', 'snippet',
+		// Interactive
+		'accordion', 'tabs', 'carousel', 'counter', 'modal_popup', 'progress',
+		// Media
+		'media_image', 'gallery', 'media_video', 'icon', 'image_box',
+		'image_content', 'video_popup', 'logo_grid', 'map',
+		// Dynamic Content (shown only in their own contexts)
+		'featured_image', 'post_title', 'post_content', 'post_excerpt',
+		'post_meta', 'post_author', 'post_date', 'post_terms',
+		// Header / Footer (shown only in their own contexts)
+		'site_logo', 'nav_menu', 'site_search', 'menu_toggle',
+	);
+
+	/** Filters the element tags the page-builder picker shows by default. */
+	return apply_filters( 'upw_sc_picker_essentials', array_fill_keys( $slugs, true ) );
+}
+
+/**
+ * The picker mode: 'curated' (trim to essentials + used + activated) or 'all'
+ * (show every element). EVERY site is curated by default -- new and existing
+ * alike -- because the site-wide "used" safety net (upw_sc_picker_used_tags_site)
+ * keeps anything a site already uses in the picker, so nothing goes missing when
+ * the update rolls out; only the genuinely unused elements move to the Library.
+ *
+ * A site can still opt out of curation entirely through the `upw_sc_picker_mode`
+ * filter (return 'all').
+ *
+ * @return string 'curated'|'all'
+ */
+function upw_sc_picker_mode() {
+	$mode = get_option( UPW_SC_PICKER_MODE_OPTION, false );
+
+	if ( false === $mode ) {
+		$mode = 'curated';
+		update_option( UPW_SC_PICKER_MODE_OPTION, $mode, true );
+	}
+
+	/** Filters the resolved picker mode ('curated'|'all'). */
+	return apply_filters( 'upw_sc_picker_mode', $mode );
+}
+
+/**
+ * Element tags already used on the post currently being edited, so their tiles
+ * stay visible even when curated. Cheap: scans the stored builder JSON for the
+ * "shortcode":"<tag>" references rather than decoding the whole tree.
+ *
+ * @return array tag => true
+ */
+function upw_sc_picker_tags_in_use() {
+	$post_id = 0;
+
+	if ( isset( $_GET['post'] ) ) {
+		$post_id = (int) $_GET['post'];
+	} elseif ( isset( $_POST['post_ID'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification
+		$post_id = (int) $_POST['post_ID']; // phpcs:ignore WordPress.Security.NonceVerification
+	} elseif ( function_exists( 'get_the_ID' ) && get_the_ID() ) {
+		$post_id = (int) get_the_ID();
+	}
+
+	if ( ! $post_id ) {
+		return array();
+	}
+
+	$json = get_post_meta( $post_id, UPW_SC_PB_META, true );
+	if ( empty( $json ) || ! is_string( $json ) ) {
+		return array();
+	}
+
+	$used = array();
+	if ( preg_match_all( '/"shortcode"\s*:\s*"([a-z0-9_]+)"/i', $json, $m ) ) {
+		foreach ( $m[1] as $tag ) {
+			$used[ strtolower( $tag ) ] = true;
+		}
+	}
+
+	return $used;
+}
+
+/** Transient that caches the set of element tags used anywhere on the site. */
+if ( ! defined( 'UPW_SC_PICKER_USED_TRANSIENT' ) ) {
+	define( 'UPW_SC_PICKER_USED_TRANSIENT', 'upw_sc_picker_used_tags' );
+}
+
+/**
+ * Every element tag used ANYWHERE on the site (any page / post / template whose
+ * builder tree references it). These always stay in the picker, so an element a
+ * site already uses can never go missing from it -- even after an update turns
+ * curation on. Cached (invalidated whenever a post is saved or deleted); a
+ * cheap regex over the stored builder JSON, not a full tree decode.
+ *
+ * @return array tag => true
+ */
+function upw_sc_picker_used_tags_site() {
+	$cached = get_transient( UPW_SC_PICKER_USED_TRANSIENT );
+	if ( is_array( $cached ) ) {
+		return $cached;
+	}
+
+	global $wpdb;
+	$rows = $wpdb->get_col( $wpdb->prepare(
+		"SELECT pm.meta_value
+		 FROM {$wpdb->postmeta} pm
+		 JOIN {$wpdb->posts} p ON p.ID = pm.post_id
+		 WHERE pm.meta_key = %s
+		   AND pm.meta_value NOT IN ('', '[]', '[ ]', 'null')
+		   AND LENGTH( pm.meta_value ) > 2
+		   AND p.post_type <> 'revision'
+		   AND p.post_status NOT IN ( 'auto-draft', 'trash' )",
+		UPW_SC_PB_META
+	) );
+
+	$used = array();
+	foreach ( (array) $rows as $json ) {
+		if ( is_string( $json ) && preg_match_all( '/"shortcode"\s*:\s*"([a-z0-9_]+)"/i', $json, $m ) ) {
+			foreach ( $m[1] as $tag ) {
+				$used[ strtolower( $tag ) ] = true;
+			}
+		}
+	}
+
+	set_transient( UPW_SC_PICKER_USED_TRANSIENT, $used, 12 * HOUR_IN_SECONDS );
+	return $used;
+}
+
+// Rebuild the site-wide used set whenever builder content could have changed.
+add_action( 'save_post', function ( $post_id ) {
+	if ( function_exists( 'wp_is_post_revision' ) && wp_is_post_revision( $post_id ) ) {
+		return;
+	}
+	delete_transient( UPW_SC_PICKER_USED_TRANSIENT );
+} );
+add_action( 'deleted_post', function () {
+	delete_transient( UPW_SC_PICKER_USED_TRANSIENT );
+} );
+
+/**
+ * The element tags whose tiles are hidden in the curated picker: every builder
+ * element that is not an essential, not activated, and not used anywhere on the
+ * site (nor on the page being edited). Independent of the current mode -- the
+ * body class decides whether the hide <style> is active.
+ *
+ * @return array list of tags
+ */
+function upw_sc_picker_hidden_tags() {
+	if ( ! function_exists( 'fw_ext' ) || ! fw_ext( 'shortcodes' ) ) {
+		return array();
+	}
+
+	$all  = array_keys( fw_ext( 'shortcodes' )->get_builder_data() );
+	$keep = upw_sc_picker_essentials()
+		+ array_fill_keys( upw_sc_picker_activated(), true )
+		+ upw_sc_picker_used_tags_site()
+		+ upw_sc_picker_tags_in_use();
+
+	return array_values( array_filter( $all, function ( $tag ) use ( $keep ) {
+		return ! isset( $keep[ $tag ] );
+	} ) );
+}
+
+/**
+ * Every non-essential builder element, for the Shortcodes Library modal: each
+ * one's tag, its title, the picker TAB it belongs to (so the modal can group
+ * them the way the picker's own tab list does), and whether the user has
+ * activated it. Essentials are omitted -- they are always in the picker and are
+ * not managed here.
+ *
+ * @return array list of array( tag, title, tab, activated )
+ */
+function upw_sc_picker_library_entries() {
+	if ( ! function_exists( 'fw_ext' ) || ! fw_ext( 'shortcodes' ) ) {
+		return array();
+	}
+
+	$data       = fw_ext( 'shortcodes' )->get_builder_data();
+	$essentials = upw_sc_picker_essentials();
+	$activated  = array_fill_keys( upw_sc_picker_activated(), true );
+	$used       = upw_sc_picker_used_tags_site();
+
+	$entries = array();
+	foreach ( $data as $tag => $item ) {
+		if ( isset( $essentials[ $tag ] ) ) {
+			continue;
+		}
+		$tab = isset( $item['tab'] ) ? (string) $item['tab'] : '';
+		if ( '' === $tab || '~' === $tab ) {
+			$tab = __( 'Other', 'fw' );
+		}
+		$entries[] = array(
+			'tag'         => $tag,
+			'title'       => isset( $item['title'] ) && '' !== $item['title'] ? (string) $item['title'] : $tag,
+			'tab'         => $tab,
+			'description' => isset( $item['description'] ) ? (string) $item['description'] : '',
+			'activated'   => isset( $activated[ $tag ] ),
+			'used'        => isset( $used[ $tag ] ),
+		);
+	}
+
+	usort( $entries, function ( $a, $b ) {
+		$t = strcasecmp( $a['tab'], $b['tab'] );
+		return 0 !== $t ? $t : strcasecmp( $a['title'], $b['title'] );
+	} );
+
+	return $entries;
+}
+
+/**
+ * Build the CSS that hides the given tags' picker tiles. One rule per tag, gated
+ * by body.upw-sc-picker-curated. The editor JS rebuilds the same string when an
+ * element is activated / deactivated, so keep the selector shape in sync with
+ * picker-curation.js (`hideCss`).
+ *
+ * @param array $tags
+ * @return string
+ */
+function upw_sc_picker_hide_css( $tags ) {
+	$selectors = array();
+	foreach ( (array) $tags as $tag ) {
+		// Tags are [a-z0-9_]; safe as a CSS class fragment without escaping.
+		$tag = preg_replace( '/[^a-z0-9_]/i', '', (string) $tag );
+		if ( '' === $tag ) {
+			continue;
+		}
+		$selectors[] = 'body.upw-sc-picker-curated .builder-item-type:has(.fw-page-builder-thumb-shortcode--' . $tag . ')';
+	}
+	return $selectors ? ( implode( ",\n", $selectors ) . " { display: none !important; }\n" ) : '';
+}
+
+/**
+ * True on a post add/edit screen, where the page-builder palette can appear.
+ *
+ * @return bool
+ */
+function upw_sc_is_builder_edit_screen() {
+	if ( ! is_admin() || ! function_exists( 'get_current_screen' ) ) {
+		return false;
+	}
+	$screen = get_current_screen();
+	return $screen && 'post' === $screen->base;
+}
+
+/**
+ * The Shortcodes Library admin URL (the Library tab of the Shortcodes settings
+ * page), where the elements kept out of the picker can be installed.
+ *
+ * @return string
+ */
+function upw_sc_picker_library_url() {
+	$url = admin_url( 'admin.php?page=fw-shortcodes' );
+	if ( function_exists( 'menu_page_url' ) ) {
+		$maybe = menu_page_url( 'fw-shortcodes', false );
+		if ( $maybe ) {
+			$url = $maybe;
+		}
+	}
+	return $url . '#library';
+}
+
+/**
+ * Add the gate class so the hide <style> takes effect, only when the site is in
+ * curated mode.
+ */
+add_filter( 'admin_body_class', function ( $classes ) {
+	if ( upw_sc_is_builder_edit_screen() && 'curated' === upw_sc_picker_mode() ) {
+		$classes .= ' upw-sc-picker-curated';
+	}
+	return $classes;
+} );
+
+/**
+ * Print the hide <style> (and the small toolbar-button style) on builder edit
+ * screens. Gated by body.upw-sc-picker-curated, and always printed so the
+ * toggle can switch modes without a reload.
+ */
+add_action( 'admin_head', function () {
+	if ( ! upw_sc_is_builder_edit_screen() ) {
+		return;
+	}
+
+	// The hide rules live in their OWN <style> so the editor JS can rewrite them
+	// live when an element is activated / deactivated (one line per hidden tag).
+	echo '<style id="upw-sc-picker-hide">' . "\n";
+	echo upw_sc_picker_hide_css( upw_sc_picker_hidden_tags() );
+	echo "</style>\n";
+
+	echo "<style id=\"upw-sc-picker-ui\">\n";
+
+	// Toolbar control (the Library button), styled to sit beside Insert Section.
+	echo '.upw-sc-picker-tools { display: inline-flex; gap: 4px; align-items: center; }';
+	echo '.upw-sc-picker-btn { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; text-decoration: none; padding: 2px 8px; border-radius: 3px; color: inherit; }';
+	echo '.upw-sc-picker-btn:hover { background: rgba(0,0,0,.06); }';
+	echo '.upw-sc-picker-btn .dashicons { font-size: 16px; width: 16px; height: 16px; line-height: 16px; }';
+
+	// The Shortcodes Library modal (master-detail: a detail panel on the left,
+	// the browsable element grid on the right).
+	echo '.upw-scl-overlay { position: fixed; inset: 0; z-index: 100100; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; padding: 24px; }';
+	echo '.upw-scl-modal { background: #fff; border-radius: 6px; width: 1040px; max-width: 100%; height: 86vh; max-height: 760px; display: flex; flex-direction: column; box-shadow: 0 10px 40px rgba(0,0,0,.3); overflow: hidden; }';
+	echo '.upw-scl-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 18px; border-bottom: 1px solid #e2e4e7; flex: 0 0 auto; }';
+	echo '.upw-scl-head h2 { margin: 0; font-size: 16px; line-height: 1.2; }';
+	echo '.upw-scl-close { background: none; border: 0; font-size: 26px; line-height: 1; cursor: pointer; color: #787c82; padding: 0 4px; }';
+	echo '.upw-scl-close:hover { color: #1d2327; }';
+	echo '.upw-scl-layout { display: flex; flex: 1 1 auto; min-height: 0; }';
+
+	// Right: the detail panel.
+	echo '.upw-scl-detail { flex: 0 0 380px; width: 380px; border-left: 1px solid #e2e4e7; padding: 22px; overflow-y: auto; background: #fbfbfc; }';
+	echo '.upw-scl-d-empty { color: #787c82; text-align: center; margin-top: 60px; }';
+	echo '.upw-scl-d-empty .dashicons { font-size: 42px; width: 42px; height: 42px; color: #c3c4c7; margin-bottom: 10px; }';
+	echo '.upw-scl-d-head { display: flex; align-items: center; gap: 12px; }';
+	echo '.upw-scl-d-icon { width: 48px; height: 48px; flex: 0 0 48px; display: flex; align-items: center; justify-content: center; border: 1px solid #e2e4e7; border-radius: 8px; background: #fff; }';
+	echo '.upw-scl-d-icon svg, .upw-scl-d-icon img { width: 30px; height: 30px; }';
+	echo '.upw-scl-d-icon .dashicons { font-size: 30px; width: 30px; height: 30px; color: #2271b1; }';
+	echo '.upw-scl-d-title { font-size: 17px; font-weight: 700; color: #1d2327; margin: 0 0 4px; line-height: 1.2; }';
+	echo '.upw-scl-d-pill { display: inline-block; font-size: 11px; font-weight: 600; color: #3858a6; background: #eef2fb; border-radius: 999px; padding: 2px 9px; }';
+	echo '.upw-scl-d-pill--dl { color: #8a5a00; background: #fdf3e2; }';
+	echo '.upw-scl-d-desc { margin: 16px 0 0; font-size: 13px; line-height: 1.6; color: #3c434a; }';
+	echo '.upw-scl-d-act { margin-top: 18px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }';
+
+	// Left: the browse column (search + grid).
+	echo '.upw-scl-browse { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }';
+	echo '.upw-scl-search { padding: 14px 18px 0; flex: 0 0 auto; }';
+	echo '.upw-scl-search input { width: 100%; }';
+	echo '.upw-scl-body { padding: 4px 18px 18px; overflow-y: auto; flex: 1 1 auto; }';
+	echo '.upw-scl-empty { color: #787c82; font-style: italic; margin: 14px 0 0; }';
+	echo '.upw-scl-tab { margin-top: 16px; }';
+	echo '.upw-scl-tab__title { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: #646970; margin: 0 0 8px; font-weight: 700; }';
+	echo '.upw-scl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }';
+	echo '.upw-scl-card { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; padding: 14px 10px; border: 1px solid #e2e4e7; border-radius: 5px; background: #fff; cursor: pointer; font: inherit; }';
+	echo '.upw-scl-card:hover { border-color: #b4c6e0; }';
+	echo '.upw-scl-card.is-selected { border-color: #2271b1; box-shadow: 0 0 0 1px #2271b1; }';
+	echo '.upw-scl-card.is-active { background: #f3fcf5; }';
+	echo '.upw-scl-card__badge { position: absolute; top: 6px; right: 6px; color: #00a32a; display: none; }';
+	echo '.upw-scl-card.is-active .upw-scl-card__badge { display: block; }';
+	echo '.upw-scl-card__badge .dashicons { font-size: 16px; width: 16px; height: 16px; }';
+	echo '.upw-scl-card__icon { width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; }';
+	echo '.upw-scl-card__icon svg, .upw-scl-card__icon img { width: 26px; height: 26px; }';
+	echo '.upw-scl-card__icon .dashicons { font-size: 26px; width: 26px; height: 26px; color: #2271b1; }';
+	echo '.upw-scl-card__title { font-size: 12px; font-weight: 600; color: #1d2327; line-height: 1.3; }';
+
+	// Buttons (used in the detail panel).
+	echo '.upw-scl-btn { cursor: pointer; border-radius: 3px; border: 1px solid #2271b1; background: #2271b1; color: #fff; font-size: 13px; line-height: 1; padding: 9px 16px; }';
+	echo '.upw-scl-btn:hover { background: #135e96; border-color: #135e96; }';
+	echo '.upw-scl-btn[disabled] { opacity: .6; cursor: default; }';
+	echo '.upw-scl-btn--danger { background: transparent; color: #b32d2e; border-color: transparent; padding: 9px 6px; }';
+	echo '.upw-scl-btn--danger:hover { color: #8a1f1f; background: transparent; }';
+	echo '.upw-scl-state { font-size: 13px; color: #00a32a; font-weight: 600; display: inline-flex; align-items: center; gap: 3px; }';
+	echo '.upw-scl-state .dashicons { font-size: 18px; width: 18px; height: 18px; }';
+	echo "\n</style>\n";
+} );
+
+/**
+ * Enqueue the picker toolbar script when the builder's simple item type loads
+ * its static assets (so it is present exactly where the builder is), and hand
+ * it the mode, the Library URL and the AJAX nonce.
+ */
+add_action( 'fw:ext:page-builder:item-type:simple:enqueue_static', function () {
+	$ext = function_exists( 'fw_ext' ) ? fw_ext( 'shortcodes' ) : null;
+	if ( ! $ext ) {
+		return;
+	}
+
+	$src = function_exists( 'fw_min_uri' )
+		? fw_min_uri( $ext->get_uri( '/static/js/picker-curation.js' ) )
+		: $ext->get_uri( '/static/js/picker-curation.js' );
+
+	wp_enqueue_script(
+		'upw-sc-picker-curation',
+		$src,
+		array( 'jquery', 'fw-events' ),
+		$ext->manifest->get_version(),
+		true
+	);
+
+	// The Shortcodes Library catalog (installable elements like Instagram Feed,
+	// Loan Calculator), so the editor modal can offer them without a round-trip.
+	$library = array();
+	if ( function_exists( 'upw_sc_lib_installer_payload' ) ) {
+		$payload = upw_sc_lib_installer_payload();
+		$library = array(
+			'ajaxUrl' => $payload['ajaxUrl'],
+			'nonce'   => $payload['nonce'],
+			'items'   => isset( $payload['items'] ) ? $payload['items'] : array(),
+		);
+	}
+
+	wp_localize_script( 'upw-sc-picker-curation', 'upwScPicker', array(
+		'mode'          => upw_sc_picker_mode(),
+		'hidden'        => upw_sc_picker_hidden_tags(),
+		'entries'       => upw_sc_picker_library_entries(),
+		'library'       => $library,
+		'libraryUrl'    => upw_sc_picker_library_url(),
+		'activateNonce' => wp_create_nonce( 'upw_sc_picker_activate' ),
+		'ajaxUrl'       => admin_url( 'admin-ajax.php' ),
+		'l10n'          => array(
+			'library'            => __( 'Shortcodes Library', 'fw' ),
+			'availableToInstall' => __( 'Download more', 'fw' ),
+			'selectPrompt'       => __( 'Select an element to see what it does and add it to your picker.', 'fw' ),
+			'noneToManage'       => __( 'Every element is already in the picker.', 'fw' ),
+			'search'             => __( 'Search elements…', 'fw' ),
+			'close'              => __( 'Close', 'fw' ),
+			'activate'           => __( 'Activate', 'fw' ),
+			'activating'         => __( 'Activating…', 'fw' ),
+			'activated'          => __( 'Activated', 'fw' ),
+			'inUse'              => __( 'In use on your site', 'fw' ),
+			'deactivate'         => __( 'Remove', 'fw' ),
+			'download'           => __( 'Download', 'fw' ),
+			'downloading'        => __( 'Downloading…', 'fw' ),
+			'reloadToFinish'     => __( 'Reload to finish', 'fw' ),
+			'reload'             => __( 'Reload', 'fw' ),
+			'failed'             => __( 'Something went wrong. Please try again.', 'fw' ),
+		),
+	) );
+} );
+
+/**
+ * Persist an Activate / Deactivate choice from the Shortcodes Library modal:
+ * add (or remove) a non-essential tag to the user's activated-extras option, so
+ * it stays in (or leaves) the picker on every later page load.
+ */
+add_action( 'wp_ajax_upw_sc_picker_activate', function () {
+	if ( ! current_user_can( 'manage_options' ) ) {
+		wp_send_json_error( array( 'message' => 'forbidden' ), 403 );
+	}
+	check_ajax_referer( 'upw_sc_picker_activate', 'nonce' );
+
+	$tag    = isset( $_POST['tag'] ) ? preg_replace( '/[^a-z0-9_]/i', '', (string) wp_unslash( $_POST['tag'] ) ) : '';
+	$active = isset( $_POST['active'] ) && '0' !== (string) $_POST['active'] && '' !== (string) $_POST['active'];
+
+	// An essential is always shown and never managed here; reject rather than store noise.
+	$essentials = upw_sc_picker_essentials();
+	if ( '' === $tag || isset( $essentials[ $tag ] ) ) {
+		wp_send_json_error( array( 'message' => 'bad tag' ), 400 );
+	}
+
+	$list = upw_sc_picker_activated();
+	if ( $active ) {
+		if ( ! in_array( $tag, $list, true ) ) {
+			$list[] = $tag;
+		}
+	} else {
+		$list = array_values( array_diff( $list, array( $tag ) ) );
+	}
+
+	update_option( UPW_SC_PICKER_ACTIVATED_OPTION, $list, true );
+	wp_send_json_success( array( 'activated' => $list, 'hidden' => upw_sc_picker_hidden_tags() ) );
+} );

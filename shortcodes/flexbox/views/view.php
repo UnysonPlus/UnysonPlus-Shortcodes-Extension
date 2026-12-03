@@ -69,11 +69,30 @@ if ( $display === 'free' ) {
 // sites terse. $fx_layers is the shared breakpoint → class-infix map. ---
 $fx_resp   = function ( $key ) use ( $atts ) { return fw_sc_resp_value( $atts, $key ); };
 $fx_layers = fw_sc_bp_layers();
+$fx_active = array_keys( $fx_layers ); // the tiers this site edits, smallest first (breakpoints.php)
+$fx_tiers  = function_exists( 'fw_breakpoint_keys' ) ? fw_breakpoint_keys() : array( 'base', 'md', 'lg', 'xl' );
+// Fill a per-device array with every tier key the stored value carries (sm / xxl / xxxl included).
+$fx_fill   = function ( $resp, $src ) use ( $fx_tiers ) {
+	foreach ( $fx_tiers as $t ) {
+		if ( ! isset( $resp[ $t ] ) ) { $resp[ $t ] = ( is_array( $src ) && isset( $src[ $t ] ) && is_scalar( $src[ $t ] ) ) ? (string) $src[ $t ] : ''; }
+	}
+	return $resp;
+};
+// Classes for a resolved per-device value: one where it changes from the active tier below.
+$fx_changes = function ( $eff ) use ( $fx_active ) {
+	$out  = array();
+	$prev = null;
+	foreach ( $fx_active as $t ) {
+		if ( $t !== 'base' && $eff[ $t ] !== $prev ) { $out[] = $t; }
+		$prev = $eff[ $t ];
+	}
+	return $out;
+};
 
 // --- Effective mobile-first cascade for a per-device switch { base, md, lg, xl } (each
 // 'yes'/'no'/''; a blank device inherits the smaller one). Tolerates a legacy scalar.
 // Returns array( base, md, lg, xl ) fully resolved to 'yes'/'no'. ---
-$fx_switch_eff = function ( $key, $default ) use ( $atts ) {
+$fx_switch_eff = function ( $key, $default ) use ( $atts, $fx_fill, $fx_active ) {
 	$v = fw_akg( $key, $atts, null );
 	if ( is_array( $v ) ) {
 		$resp = array(
@@ -85,9 +104,10 @@ $fx_switch_eff = function ( $key, $default ) use ( $atts ) {
 	} else {
 		$resp = array( 'base' => in_array( (string) $v, array( 'yes', 'no' ), true ) ? (string) $v : $default, 'md' => '', 'lg' => '', 'xl' => '' );
 	}
+	$resp = $fx_fill( $resp, $v );
 	$out  = array();
 	$prev = $default;
-	foreach ( array( 'base', 'md', 'lg', 'xl' ) as $L ) {
+	foreach ( $fx_active as $L ) {
 		$x = in_array( $resp[ $L ], array( 'yes', 'no' ), true ) ? $resp[ $L ] : ( $L === 'base' ? $default : $prev );
 		$out[ $L ] = $x;
 		$prev = $x;
@@ -129,11 +149,13 @@ if ( is_array( $rev_v ) ) {
 } else {
 	$rev_resp = array( 'base' => ( $rev_v === 'yes' ) ? 'yes' : 'no', 'md' => '', 'lg' => '', 'xl' => '' );
 }
+$dir_resp = $fx_fill( $dir_resp, $dir_v );
+$rev_resp = $fx_fill( $rev_resp, $rev_v );
 $dir_eff = array();
 $rev_eff = array();
 $prev_d  = 'row';
 $prev_r  = 'no';
-foreach ( array( 'base', 'md', 'lg', 'xl' ) as $layer ) {
+foreach ( $fx_active as $layer ) {
 	$d = in_array( $dir_resp[ $layer ], array( 'row', 'column' ), true ) ? $dir_resp[ $layer ] : ( $layer === 'base' ? 'row' : $prev_d );
 	$r = in_array( $rev_resp[ $layer ], array( 'yes', 'no' ), true )      ? $rev_resp[ $layer ] : ( $layer === 'base' ? 'no'  : $prev_r );
 	$dir_eff[ $layer ] = $d;
@@ -151,9 +173,9 @@ if ( $is_flex ) {
 	// class would be noise on every default Div. Emit only a non-default base (column / reverse)
 	// and any per-device override.
 	if ( $dir_eff['base'] !== 'row' || $rev_eff['base'] !== 'no' ) { $classes[] = $fx_dir_class( '', $dir_eff['base'], $rev_eff['base'] ); }
-	if ( $dir_eff['md'] !== $dir_eff['base'] || $rev_eff['md'] !== $rev_eff['base'] ) { $classes[] = $fx_dir_class( 'md', $dir_eff['md'], $rev_eff['md'] ); }
-	if ( $dir_eff['lg'] !== $dir_eff['md']  || $rev_eff['lg'] !== $rev_eff['md'] )  { $classes[] = $fx_dir_class( 'lg', $dir_eff['lg'], $rev_eff['lg'] ); }
-	if ( $dir_eff['xl'] !== $dir_eff['lg']  || $rev_eff['xl'] !== $rev_eff['lg'] )  { $classes[] = $fx_dir_class( 'xl', $dir_eff['xl'], $rev_eff['xl'] ); }
+	$dr_eff = array();
+	foreach ( $fx_active as $t ) { $dr_eff[ $t ] = $dir_eff[ $t ] . '|' . $rev_eff[ $t ]; }
+	foreach ( $fx_changes( $dr_eff ) as $t ) { $classes[] = $fx_dir_class( $t, $dir_eff[ $t ], $rev_eff[ $t ] ); }
 }
 
 // Wrap (per-device switch, default on). Emit a class at base always, and at md/lg
@@ -164,9 +186,7 @@ if ( $is_flex ) {
 	// The base `.fw-flex` class already sets flex-wrap:wrap (the Div's default), so emit a base
 	// class ONLY to turn wrapping OFF (fw-flex-nowrap); a per-device change still emits its class.
 	if ( $wrap_eff['base'] === 'no' ) { $classes[] = $wrap_cls( '', 'no' ); }
-	if ( $wrap_eff['md'] !== $wrap_eff['base'] ) { $classes[] = $wrap_cls( 'md', $wrap_eff['md'] ); }
-	if ( $wrap_eff['lg'] !== $wrap_eff['md'] )  { $classes[] = $wrap_cls( 'lg', $wrap_eff['lg'] ); }
-	if ( $wrap_eff['xl'] !== $wrap_eff['lg'] )  { $classes[] = $wrap_cls( 'xl', $wrap_eff['xl'] ); }
+	foreach ( $fx_changes( $wrap_eff ) as $t ) { $classes[] = $wrap_cls( $t, $wrap_eff[ $t ] ); }
 }
 
 // Gap (per-device): a spacing-preset slug → sc-cgap-{slug} utility (which sets the
@@ -205,6 +225,7 @@ if ( is_array( $jc_v ) ) {
 		$jc_resp = array( 'base' => $j_base, 'md' => '', 'lg' => '', 'xl' => '' );
 	}
 }
+$jc_resp = $fx_fill( $jc_resp, $jc_v );
 foreach ( $fx_layers as $layer => $infix ) {
 	if ( in_array( $jc_resp[ $layer ], $jc_valid, true ) ) { $classes[] = 'fw-justify' . $infix . '-' . $jc_resp[ $layer ]; }
 }
@@ -261,9 +282,7 @@ if ( $grow_num === '' ) {
 	$grow_eff = $fx_switch_eff( 'flex_grow', 'no' );
 	$grow_cls = function ( $bp, $g ) { return 'fw-grow-' . ( $bp === '' ? '' : $bp . '-' ) . ( $g === 'yes' ? '1' : '0' ); };
 	if ( $grow_eff['base'] === 'yes' ) { $classes[] = $grow_cls( '', 'yes' ); }
-	if ( $grow_eff['md'] !== $grow_eff['base'] ) { $classes[] = $grow_cls( 'md', $grow_eff['md'] ); }
-	if ( $grow_eff['lg'] !== $grow_eff['md'] )  { $classes[] = $grow_cls( 'lg', $grow_eff['lg'] ); }
-	if ( $grow_eff['xl'] !== $grow_eff['lg'] )  { $classes[] = $grow_cls( 'xl', $grow_eff['xl'] ); }
+	foreach ( $fx_changes( $grow_eff ) as $t ) { $classes[] = $grow_cls( $t, $grow_eff[ $t ] ); }
 }
 
 // Prevent Shrinking (per-device switch, default off). On -> flex-shrink-0 so the box keeps its
@@ -274,9 +293,7 @@ if ( $shrink_num === '' ) {
 	$shrink_eff = $fx_switch_eff( 'no_shrink', 'no' );
 	$shrink_cls = function ( $bp, $s ) { return 'fw-shrink-' . ( $bp === '' ? '' : $bp . '-' ) . ( $s === 'yes' ? '0' : '1' ); };
 	if ( $shrink_eff['base'] === 'yes' ) { $classes[] = 'fw-shrink-0'; }
-	if ( $shrink_eff['md'] !== $shrink_eff['base'] ) { $classes[] = $shrink_cls( 'md', $shrink_eff['md'] ); }
-	if ( $shrink_eff['lg'] !== $shrink_eff['md'] )  { $classes[] = $shrink_cls( 'lg', $shrink_eff['lg'] ); }
-	if ( $shrink_eff['xl'] !== $shrink_eff['lg'] )  { $classes[] = $shrink_cls( 'xl', $shrink_eff['xl'] ); }
+	foreach ( $fx_changes( $shrink_eff ) as $t ) { $classes[] = $shrink_cls( $t, $shrink_eff[ $t ] ); }
 }
 
 // Border / Box Style preset (border + corners + shadow + bg fill). The boxp-* CSS
@@ -338,13 +355,10 @@ $w_raw = fw_akg( 'width', $atts, null );
 // Width so it can never render narrower / left-aligned. Constrain its content with Content Width
 // (which centres a full-width band) instead. The Width control is also hidden in the editor.
 if ( $tag === 'section' ) { $w_raw = null; }
-if ( is_array( $w_raw ) && ( isset( $w_raw['base'] ) || isset( $w_raw['md'] ) || isset( $w_raw['lg'] ) || isset( $w_raw['xl'] ) ) ) {
-	$wl = array(
-		'base' => $fx_w_layer( isset( $w_raw['base'] ) ? $w_raw['base'] : array() ),
-		'md'   => $fx_w_layer( isset( $w_raw['md'] )   ? $w_raw['md']   : array() ),
-		'lg'   => $fx_w_layer( isset( $w_raw['lg'] )   ? $w_raw['lg']   : array() ),
-		'xl'   => $fx_w_layer( isset( $w_raw['xl'] )   ? $w_raw['xl']   : array() ),
-	);
+$fx_w_none = array( 'preset' => '', 'custom' => '', 'fifth' => '', 'keyword' => '' );
+if ( is_array( $w_raw ) && array_intersect( $fx_tiers, array_keys( $w_raw ) ) ) {
+	$wl = array();
+	foreach ( $fx_tiers as $t ) { $wl[ $t ] = $fx_w_layer( isset( $w_raw[ $t ] ) ? $w_raw[ $t ] : array() ); }
 } else {
 	// Legacy flat width{preset,custom} applied tablet-up (md); width_phone → base.
 	$flat = $fx_w_layer( is_array( $w_raw ) ? $w_raw : array() );
@@ -356,14 +370,13 @@ if ( is_array( $w_raw ) && ( isset( $w_raw['base'] ) || isset( $w_raw['md'] ) ||
 		'xl'   => array( 'preset' => '', 'custom' => '', 'fifth' => '', 'keyword' => '' ),
 	);
 }
+foreach ( $fx_tiers as $t ) { if ( ! isset( $wl[ $t ] ) ) { $wl[ $t ] = $fx_w_none; } }
 // Grid cell: the parent's tracks size it, so drop any width that would be a redundant per-element
 // rule fighting the grid (a custom %, a fifth, or a content keyword). This cleans equal-grid cells
 // on EXISTING pages with no data change; a twelfths preset survives and becomes the grid-column
 // span via its fw-span class.
 if ( $parent_is_grid ) {
-	$wl['base']['custom']  = $wl['md']['custom']  = $wl['lg']['custom']  = $wl['xl']['custom']  = '';
-	$wl['base']['fifth']   = $wl['md']['fifth']   = $wl['lg']['fifth']   = $wl['xl']['fifth']   = '';
-	$wl['base']['keyword'] = $wl['md']['keyword'] = $wl['lg']['keyword'] = $wl['xl']['keyword'] = '';
+	foreach ( $fx_tiers as $t ) { $wl[ $t ]['custom'] = $wl[ $t ]['fifth'] = $wl[ $t ]['keyword'] = ''; }
 }
 $w_is_set = function ( $L ) use ( $fx_frac ) {
 	// A twelfths fw-span, a fifth (fw-fifth), a content keyword (fw-w-*), OR a scoped custom value.
@@ -426,15 +439,11 @@ $fx_mh_layer = function ( $L ) {
 	return '';
 };
 $mh_raw = fw_akg( 'min_height', $atts, null );
-if ( is_array( $mh_raw ) && ( isset( $mh_raw['base'] ) || isset( $mh_raw['md'] ) || isset( $mh_raw['lg'] ) || isset( $mh_raw['xl'] ) ) ) {
-	$mh = array(
-		'base' => $fx_mh_layer( isset( $mh_raw['base'] ) ? $mh_raw['base'] : array() ),
-		'md'   => $fx_mh_layer( isset( $mh_raw['md'] )   ? $mh_raw['md']   : array() ),
-		'lg'   => $fx_mh_layer( isset( $mh_raw['lg'] )   ? $mh_raw['lg']   : array() ),
-		'xl'   => $fx_mh_layer( isset( $mh_raw['xl'] )   ? $mh_raw['xl']   : array() ),
-	);
+$mh = array_fill_keys( $fx_tiers, '' );
+if ( is_array( $mh_raw ) && array_intersect( $fx_tiers, array_keys( $mh_raw ) ) ) {
+	foreach ( $fx_tiers as $t ) { $mh[ $t ] = $fx_mh_layer( isset( $mh_raw[ $t ] ) ? $mh_raw[ $t ] : array() ); }
 } else {
-	$mh = array( 'base' => $fx_mh_layer( is_array( $mh_raw ) ? $mh_raw : array() ), 'md' => '', 'lg' => '', 'xl' => '' );
+	$mh['base'] = $fx_mh_layer( is_array( $mh_raw ) ? $mh_raw : array() );
 }
 
 // Background-pro layers (color / gradient / image) — sits UNDER gap/width/min-height so it
@@ -458,14 +467,11 @@ if ( $extra_style !== '' ) {
 // bleed past a larger override; min-height layers just cascade (later wins).
 $w_custom_css = '';
 $fx_uid = ( isset( $attr['class'] ) && preg_match( '/\bfx-[a-z0-9]+\b/i', (string) $attr['class'], $um ) ) ? '.' . $um[0] : '';
-if ( $fx_uid !== ''
-     && ( $wl['base']['custom'] !== '' || $wl['md']['custom'] !== '' || $wl['lg']['custom'] !== '' || $wl['xl']['custom'] !== ''
-       || $mh['base'] !== '' || $mh['md'] !== '' || $mh['lg'] !== '' || $mh['xl'] !== '' ) ) {
-	$uid    = $fx_uid;
-	$md_set = $w_is_set( $wl['md'] );
-	$lg_set = $w_is_set( $wl['lg'] );
-	$xl_set = $w_is_set( $wl['xl'] );
-	$decl   = function ( $v ) {
+$fx_any = false;
+foreach ( $fx_layers as $t => $inf ) { if ( $wl[ $t ]['custom'] !== '' || $mh[ $t ] !== '' ) { $fx_any = true; break; } }
+if ( $fx_uid !== '' && $fx_any ) {
+	$uid  = $fx_uid;
+	$decl = function ( $v ) {
 		// Content keywords size the box to its content — set `width` and release the fixed-basis
 		// cap; everything else (a %, px, rem, vw, or a fifth) is a fixed flex-basis + max-width.
 		if ( in_array( $v, array( 'fit-content', 'max-content', 'min-content' ), true ) ) {
@@ -473,29 +479,26 @@ if ( $fx_uid !== ''
 		}
 		return 'flex:0 0 ' . $v . ' !important;max-width:' . $v . ' !important;';
 	};
-	if ( $wl['base']['custom'] !== '' ) {
-		if ( $md_set )     { $w_custom_css .= '@media (max-width:767.98px){' . $uid . '{' . $decl( $wl['base']['custom'] ) . '}}'; }
-		elseif ( $lg_set ) { $w_custom_css .= '@media (max-width:991.98px){' . $uid . '{' . $decl( $wl['base']['custom'] ) . '}}'; }
-		elseif ( $xl_set ) { $w_custom_css .= '@media (max-width:1199.98px){' . $uid . '{' . $decl( $wl['base']['custom'] ) . '}}'; }
-		else               { $w_custom_css .= $uid . '{' . $decl( $wl['base']['custom'] ) . '}'; }
+	// A custom width runs from its tier up to just below the next tier that sets a width (so it does not
+	// bleed past a larger override); min-height layers simply cascade (later wins). Tiers come from
+	// breakpoints.php, so More screen sizes adds Phone landscape / Wide / Full HD here too.
+	$tiers = array_keys( $fx_layers );
+	foreach ( $tiers as $n => $t ) {
+		if ( $wl[ $t ]['custom'] === '' ) { continue; }
+		$min = fw_breakpoint_min( $t );
+		$max = 0;
+		for ( $k = $n + 1; $k < count( $tiers ); $k++ ) {
+			if ( $w_is_set( $wl[ $tiers[ $k ] ] ) ) { $max = fw_breakpoint_min( $tiers[ $k ] ); break; }
+		}
+		$q = array();
+		if ( $min > 0 ) { $q[] = '(min-width:' . $min . 'px)'; }
+		if ( $max > 0 ) { $q[] = '(max-width:' . ( $max - 0.02 ) . 'px)'; }
+		$rule = $uid . '{' . $decl( $wl[ $t ]['custom'] ) . '}';
+		$w_custom_css .= $q ? '@media ' . implode( ' and ', $q ) . '{' . $rule . '}' : $rule;
 	}
-	if ( $wl['md']['custom'] !== '' ) {
-		if ( $lg_set )      { $w_custom_css .= '@media (min-width:768px) and (max-width:991.98px){' . $uid . '{' . $decl( $wl['md']['custom'] ) . '}}'; }
-		elseif ( $xl_set )  { $w_custom_css .= '@media (min-width:768px) and (max-width:1199.98px){' . $uid . '{' . $decl( $wl['md']['custom'] ) . '}}'; }
-		else                { $w_custom_css .= '@media (min-width:768px){' . $uid . '{' . $decl( $wl['md']['custom'] ) . '}}'; }
+	foreach ( $fx_layers as $t => $inf ) {
+		if ( $mh[ $t ] !== '' ) { $w_custom_css .= fw_breakpoint_wrap( $t, $uid . '{min-height:' . $mh[ $t ] . ';}' ); }
 	}
-	if ( $wl['lg']['custom'] !== '' ) {
-		$w_custom_css .= $xl_set
-			? '@media (min-width:992px) and (max-width:1199.98px){' . $uid . '{' . $decl( $wl['lg']['custom'] ) . '}}'
-			: '@media (min-width:992px){' . $uid . '{' . $decl( $wl['lg']['custom'] ) . '}}';
-	}
-	if ( $wl['xl']['custom'] !== '' ) {
-		$w_custom_css .= '@media (min-width:1200px){' . $uid . '{' . $decl( $wl['xl']['custom'] ) . '}}';
-	}
-	if ( $mh['base'] !== '' ) { $w_custom_css .= $uid . '{min-height:' . $mh['base'] . ';}'; }
-	if ( $mh['md'] !== '' )   { $w_custom_css .= '@media (min-width:768px){' . $uid . '{min-height:' . $mh['md'] . ';}}'; }
-	if ( $mh['lg'] !== '' )   { $w_custom_css .= '@media (min-width:992px){' . $uid . '{min-height:' . $mh['lg'] . ';}}'; }
-	if ( $mh['xl'] !== '' )   { $w_custom_css .= '@media (min-width:1200px){' . $uid . '{min-height:' . $mh['xl'] . ';}}'; }
 }
 
 // ----- Flex Basis + Min Width (per-device unit-inputs) → scoped @media rules on this box's fx-* class.
@@ -521,10 +524,7 @@ if ( $fx_uid !== '' ) {
 			$v = $fx_len( isset( $raw[ $layer ] ) ? $raw[ $layer ] : array(), $units );
 			if ( $v === '' ) { continue; }
 			$rule = $fx_uid . '{' . $prop . ':' . $v . ';}';
-			if ( $infix === '' )        { $css .= $rule; }
-			elseif ( $infix === '-md' ) { $css .= '@media (min-width:768px){' . $rule . '}'; }
-			elseif ( $infix === '-lg' ) { $css .= '@media (min-width:992px){' . $rule . '}'; }
-			elseif ( $infix === '-xl' ) { $css .= '@media (min-width:1200px){' . $rule . '}'; }
+			$css .= function_exists( 'fw_breakpoint_wrap' ) ? fw_breakpoint_wrap( $infix, $rule ) : $rule; // breakpoints.php
 		}
 		return $css;
 	};
@@ -655,10 +655,7 @@ if ( $fx_uid !== '' ) {
 			$slug = $fx_gap_slug( isset( $resp[ $layer ] ) ? $resp[ $layer ] : '' );
 			if ( $slug === '' ) { continue; }
 			$rule = $fx_uid . '{' . $prop . ':var(--gap-' . $slug . ');}';
-			if ( $infix === '' )        { $css .= $rule; }
-			elseif ( $infix === '-md' ) { $css .= '@media (min-width:768px){' . $rule . '}'; }
-			elseif ( $infix === '-lg' ) { $css .= '@media (min-width:992px){' . $rule . '}'; }
-			elseif ( $infix === '-xl' ) { $css .= '@media (min-width:1200px){' . $rule . '}'; }
+			$css .= function_exists( 'fw_breakpoint_wrap' ) ? fw_breakpoint_wrap( $infix, $rule ) : $rule; // breakpoints.php
 		}
 		return $css;
 	};
@@ -677,10 +674,7 @@ if ( $fx_uid !== '' ) {
 			$u = ( isset( $L['unit'] ) && in_array( $L['unit'], array( 'px', 'rem', 'em', '%', 'vw' ), true ) ) ? $L['unit'] : 'px';
 			if ( $v === '' ) { continue; }
 			$rule = $fx_uid . '{gap:' . $v . $u . ';}';
-			if ( $infix === '' )        { $w_custom_css .= $rule; }
-			elseif ( $infix === '-md' ) { $w_custom_css .= '@media (min-width:768px){' . $rule . '}'; }
-			elseif ( $infix === '-lg' ) { $w_custom_css .= '@media (min-width:992px){' . $rule . '}'; }
-			elseif ( $infix === '-xl' ) { $w_custom_css .= '@media (min-width:1200px){' . $rule . '}'; }
+			$w_custom_css .= function_exists( 'fw_breakpoint_wrap' ) ? fw_breakpoint_wrap( $infix, $rule ) : $rule; // breakpoints.php
 		}
 	}
 
@@ -723,10 +717,7 @@ if ( $fx_uid !== '' ) {
 		}
 		if ( $decl === '' ) { continue; }
 		$rule = '.fw-grid>' . $fx_uid . '{' . $decl . '}';
-		if ( $infix === '' )        { $w_custom_css .= $rule; }
-		elseif ( $infix === '-md' ) { $w_custom_css .= '@media (min-width:768px){' . $rule . '}'; }
-		elseif ( $infix === '-lg' ) { $w_custom_css .= '@media (min-width:992px){' . $rule . '}'; }
-		elseif ( $infix === '-xl' ) { $w_custom_css .= '@media (min-width:1200px){' . $rule . '}'; }
+		$w_custom_css .= function_exists( 'fw_breakpoint_wrap' ) ? fw_breakpoint_wrap( $infix, $rule ) : $rule; // breakpoints.php
 	}
 }
 

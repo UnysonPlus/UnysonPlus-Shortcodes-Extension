@@ -370,7 +370,7 @@ $options = array(
 						'type'         => 'switch',
 						'label'        => __( 'Product Schema (JSON-LD)', 'fw' ),
 						'desc'         => __( 'Output Product + Offer structured data (one per plan) so pricing is machine-readable to search engines and AI agents.', 'fw' ),
-						'help'         => __( 'Emits a Product with an Offer (price + currency) for each plan. The currency symbol is mapped to an ISO code (default USD).', 'fw' ),
+						'help'         => __( 'Emits a Product with an Offer (price + currency) for each plan, with the page\'s featured image. The currency symbol is mapped to an ISO code (default USD). Search engines read these as products for sale (merchant listings), so turn it on only for things a visitor actually buys, on a page with a featured image; leave it off for free tiers.', 'fw' ),
 						'right-choice' => array( 'value' => 'yes', 'label' => __( 'Yes', 'fw' ) ),
 						'left-choice'  => array( 'value' => 'no',  'label' => __( 'No', 'fw' ) ),
 						'value'        => 'no',

@@ -146,7 +146,7 @@ if ( $valign === 'stretch' ) {
 $halign_resp = fw_akg( 'column_halign', $atts, array() );
 if ( ! is_array( $halign_resp ) ) { $halign_resp = array( 'base' => (string) $halign_resp ); }
 $halign_valid = array( 'center', 'right', 'between', 'around', 'evenly' );
-foreach ( array( 'base' => '', 'md' => '-md', 'lg' => '-lg', 'xl' => '-xl' ) as $layer => $infix ) {
+foreach ( fw_sc_bp_layers() as $layer => $infix ) {
 	$hv = isset( $halign_resp[ $layer ] ) ? (string) $halign_resp[ $layer ] : '';
 	if ( in_array( $hv, $halign_valid, true ) ) {
 		$section_extra_classes .= ' section--cols' . $infix . '-' . $hv;
@@ -167,14 +167,15 @@ if ( ! is_array( $rev_raw ) ) {
 	elseif ( $legacy === 'tablet' ) { $rev_raw = array( 'base' => 'yes', 'lg' => 'no' ); }
 	else                            { $rev_raw = array(); }
 }
-$rb = ( isset( $rev_raw['base'] ) && $rev_raw['base'] === 'yes' );
-$rm = ( isset( $rev_raw['md'] ) && $rev_raw['md'] !== '' ) ? ( $rev_raw['md'] === 'yes' ) : $rb;
-$rl = ( isset( $rev_raw['lg'] ) && $rev_raw['lg'] !== '' ) ? ( $rev_raw['lg'] === 'yes' ) : $rm;
-$rx = ( isset( $rev_raw['xl'] ) && $rev_raw['xl'] !== '' ) ? ( $rev_raw['xl'] === 'yes' ) : $rl;
-if ( $rb ) { $section_extra_classes .= ' section--rev'; }
-if ( $rm !== $rb ) { $section_extra_classes .= $rm ? ' section--rev-md-on' : ' section--rev-md-off'; }
-if ( $rl !== $rm ) { $section_extra_classes .= $rl ? ' section--rev-lg-on' : ' section--rev-lg-off'; }
-if ( $rx !== $rl ) { $section_extra_classes .= $rx ? ' section--rev-xl-on' : ' section--rev-xl-off'; }
+// Mobile-first, per tier (breakpoints.php): a class only where the state changes from the tier below.
+$r_prev = ( isset( $rev_raw['base'] ) && $rev_raw['base'] === 'yes' );
+if ( $r_prev ) { $section_extra_classes .= ' section--rev'; }
+foreach ( fw_sc_bp_layers() as $r_tier => $r_infix ) {
+	if ( $r_tier === 'base' ) { continue; }
+	$r_cur = ( isset( $rev_raw[ $r_tier ] ) && $rev_raw[ $r_tier ] !== '' ) ? ( $rev_raw[ $r_tier ] === 'yes' ) : $r_prev;
+	if ( $r_cur !== $r_prev ) { $section_extra_classes .= ' section--rev' . $r_infix . ( $r_cur ? '-on' : '-off' ); }
+	$r_prev = $r_cur;
+}
 
 // Text Alignment (id: text_align) — the CSS `text-align` for ALL content in this
 // section, applied as a Bootstrap `text-*` utility on the section wrapper. Inherited

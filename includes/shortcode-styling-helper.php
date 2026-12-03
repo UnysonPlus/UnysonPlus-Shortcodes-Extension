@@ -451,7 +451,7 @@ if ( ! function_exists( 'sc_flatten_spacing_value' ) ) :
 		// Bootstrap's breakpoint infix, so this just gathers them; the matching
 		// @media utility rules are emitted by css-tokens.php.
 		if ( ! empty( $spacing['advanced'] ) && is_array( $spacing['advanced'] ) ) {
-			foreach ( array( 'md', 'lg' ) as $dev ) {
+			foreach ( array_diff( function_exists( 'fw_breakpoints_active' ) ? fw_breakpoints_active() : array( 'md', 'lg', 'xl' ), array( 'base' ) ) as $dev ) { // breakpoints.php
 				if ( isset( $spacing['advanced'][ $dev ] ) ) {
 					$collect( $spacing['advanced'][ $dev ] );
 				}
@@ -1892,6 +1892,9 @@ if ( ! function_exists( 'sc_needs_wrapper' ) ) :
 		// Advanced tab — CSS ID / Class
 		if ( ! empty( $atts['css_id'] ) || ! empty( $atts['css_class'] ) ) { return true; }
 
+		// Classes (8f) and Colour mode (8d) ride on the wrapper too.
+		if ( ! empty( $atts['style_classes'] ) || ! empty( $atts['color_mode'] ) ) { return true; }
+
 		// Freeform placement (7h): the box rides on the wrapper (sc_build_wrapper_attr).
 		if ( ! empty( $atts['free_box'] ) ) { return true; }
 
@@ -2077,7 +2080,7 @@ if ( ! function_exists( 'sc_apply_styling_classes' ) ) :
 			// breakpoint up (`pt-3` -> `pt-md-3`). A scalar keeps the legacy behaviour.
 			if ( is_array( $atts[ $k ] )
 				&& in_array( $k, array( 'margin', 'margin_top', 'margin_bottom', 'margin_start', 'margin_end', 'padding', 'padding_top', 'padding_bottom', 'padding_start', 'padding_end' ), true ) ) {
-				foreach ( array( 'base' => '', 'md' => 'md', 'lg' => 'lg' ) as $layer => $infix ) {
+				foreach ( array_map( function ( $i ) { return ltrim( $i, '-' ); }, function_exists( 'fw_breakpoint_layers' ) ? fw_breakpoint_layers() : array( 'base' => '', 'md' => '-md', 'lg' => '-lg', 'xl' => '-xl' ) ) as $layer => $infix ) { // breakpoints.php
 					$raw = isset( $atts[ $k ][ $layer ] ) ? (string) $atts[ $k ][ $layer ] : '';
 					if ( $raw === '' ) { continue; }
 					$cls = sc_sanitize_class( $raw );

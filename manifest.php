@@ -9,7 +9,7 @@ $manifest['description'] = __(
 	'fw' 
 );
 
-$manifest['version'] = '1.16.27';
+$manifest['version'] = '1.16.44';
 $manifest['display']     = false;
 $manifest['standalone']  = true;
 

@@ -49,9 +49,13 @@ sc-scroll-cue--anim-{animation}" href="{target|#}" [data-scroll-down]>` + a
 ## Frontend assets (`static.php` + `static/`)
 
 `css/styles.css` — flex layouts + the `sc-scroll-bounce` / `-pulse` / `-nudge` keyframes
-(paused under `prefers-reduced-motion`). `js/scripts.js` — a delegated click handler:
-an `#anchor` `scrollIntoView({behavior:'smooth'})`; a no-target cue scrolls the viewport
-down ~90%.
+(paused under `prefers-reduced-motion`). `js/scripts.js` — a delegated click handler
+that animates the scroll itself with `requestAnimationFrame` (ease-in-out) rather than
+the browser's native `behavior:'smooth'`: native smooth scroll has a fixed, browser-set
+pace that feels slow on tall sections and can't be tuned, so this runs ~3x faster
+(≈0.25 ms/px, clamped 120–450 ms) and jumps instantly under `prefers-reduced-motion`.
+An `#anchor` scrolls to that element (top aligned); a no-target cue scrolls the viewport
+down ~90%. Tune the pace with `SPEED` / `MIN_TIME` / `MAX_TIME` at the top of the file.
 
 ## Verification
 

@@ -111,7 +111,7 @@ $options = array(
 					'product_schema' => array(
 						'type'  => 'switch',
 						'label' => __( 'Product Schema (JSON-LD)', 'fw' ),
-						'desc'  => __( 'Output Product + Offer structured data (one per column) so the comparison is machine-readable to search engines and AI agents.', 'fw' ),
+						'desc'  => __( 'Output Product + Offer structured data (one per column) so the comparison is machine-readable to search engines and AI agents. Search engines read these as products for sale: use it only for things a visitor buys, on a page with a featured image.', 'fw' ),
 						'right-choice' => array( 'value' => 'yes', 'label' => __( 'Yes', 'fw' ) ),
 						'left-choice'  => array( 'value' => 'no',  'label' => __( 'No', 'fw' ) ),
 						'value' => 'no',
