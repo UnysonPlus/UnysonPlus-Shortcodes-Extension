@@ -332,13 +332,6 @@ function sc_build_wrapper_attr( $atts ) {
         }
     }
 
-    // Classes (roadmap 8f): the named classes from Theme Settings → Components → Classes, as c-{slug}.
-    if ( ! empty( $atts['style_classes'] ) && function_exists( 'unysonplus_style_class_names' ) ) {
-        foreach ( unysonplus_style_class_names( $atts['style_classes'] ) as $sc ) {
-            $classes[] = $sc;
-        }
-    }
-
     // Colour mode (roadmap 8d): .fw-mode-{slug} re-binds the palette for this element and everything inside it.
     if ( ! empty( $atts['color_mode'] ) && function_exists( 'unysonplus_color_mode_class' ) ) {
         $mode_class = unysonplus_color_mode_class( $atts['color_mode'] );

@@ -80,8 +80,6 @@ if ( ! function_exists( 'unysonplus_components_settings_options' ) ) :
 			'tab_tables'         => $tab( __( 'Tables', 'fw' ), upw_ts_get_options( 'components-table', array( 'color_choices' => $color_choices ) ) ),
 			'tab_patterns'       => $tab( __( 'Background Patterns', 'fw' ), upw_ts_get_options( 'components-patterns' ) ),
 			'tab_shape_dividers' => $tab( __( 'Shape Dividers', 'fw' ), upw_ts_get_options( 'components-shape-dividers' ) ),
-			// Classes (8f): named styles on top of the presets above.
-			'tab_style_classes'  => $tab( __( 'Classes', 'fw' ), upw_ts_get_options( 'components-classes' ) ),
 			'tab_element_designs' => $tab( __( 'Element Designs', 'fw' ), upw_ts_get_options( 'components-element-designs' ) ),
 		) );
 	}

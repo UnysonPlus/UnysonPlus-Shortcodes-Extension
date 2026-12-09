@@ -45,16 +45,6 @@ function sc_get_advanced_tab() {
                     'desc'  => __( 'Useful for anchor links', 'fw' ),
                     'type'  => 'text',
                 ],
-                // Classes (roadmap 8f): named styles from Theme Settings → Components → Classes. Styling a class
-                // (there, or in the Live Editor's Classes panel) restyles every element that has it.
-                'style_classes' => [
-                    'label'      => __( 'Classes', 'fw' ),
-                    'desc'       => __( 'Named styles shared with other elements (Theme Settings → Components → Classes, or the Classes panel in the Live Editor). Change a class and every element with it changes.', 'fw' ),
-                    'type'       => 'multi-select',
-                    'population' => 'array',
-                    'choices'    => function_exists( 'unysonplus_style_class_choices' ) ? unysonplus_style_class_choices() : array(),
-                    'value'      => array(),
-                ],
                 'css_class' => [
                     'label' => __( 'CSS Class', 'fw' ),
                     'desc'  => false,

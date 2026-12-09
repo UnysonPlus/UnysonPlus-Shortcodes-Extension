@@ -1892,8 +1892,8 @@ if ( ! function_exists( 'sc_needs_wrapper' ) ) :
 		// Advanced tab — CSS ID / Class
 		if ( ! empty( $atts['css_id'] ) || ! empty( $atts['css_class'] ) ) { return true; }
 
-		// Classes (8f) and Colour mode (8d) ride on the wrapper too.
-		if ( ! empty( $atts['style_classes'] ) || ! empty( $atts['color_mode'] ) ) { return true; }
+		// Colour mode (8d) rides on the wrapper too.
+		if ( ! empty( $atts['color_mode'] ) ) { return true; }
 
 		// Freeform placement (7h): the box rides on the wrapper (sc_build_wrapper_attr).
 		if ( ! empty( $atts['free_box'] ) ) { return true; }
