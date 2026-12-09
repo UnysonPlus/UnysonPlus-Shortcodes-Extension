@@ -78,3 +78,13 @@
 
 	.fw-tt__bubble { transition: opacity .18s ease, visibility .18s ease; }
 }
+
+/* Phones: there is no room beside a trigger, and a hidden side bubble still widens the page (it is
+   only invisible, not removed). Left / right tooltips open above the trigger instead, never wider
+   than the screen. */
+@media (max-width: 767px) {
+	.fw-tt__bubble { max-width: min(var(--tt-maxw, 240px), calc(100vw - 32px)); }
+	.fw-tt--pos-left, .fw-tt--pos-right { --tt-hide: translateX(-50%) translateY(6px); --tt-show: translateX(-50%) translateY(0); }
+	.fw-tt--pos-left .fw-tt__bubble, .fw-tt--pos-right .fw-tt__bubble { top: auto; right: auto; bottom: 100%; left: 50%; margin: 0 0 10px; }
+	.fw-tt--pos-left .fw-tt__arrow, .fw-tt--pos-right .fw-tt__arrow { top: auto; right: auto; bottom: -4px; left: 50%; transform: translateX(-50%) rotate(45deg); }
+}

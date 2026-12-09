@@ -728,6 +728,14 @@ if ( function_exists( 'sc_bg_pro_video_attr' ) ) {
 	if ( ! empty( $__vattr ) ) {
 		$attr          = array_merge( $attr, $__vattr );
 		$attr['class'] = trim( ( isset( $attr['class'] ) ? $attr['class'] : '' ) . ' background-video' );
+		// The video runtime ships with the Section element. A page built only from flexboxes never
+		// loads it, so the wrapper kept its data attributes and no <video> was ever injected.
+		if ( ! wp_script_is( 'fw-shortcode-section', 'enqueued' ) && function_exists( 'fw_ext' ) && fw_ext( 'shortcodes' ) ) {
+			$__sc_ext = fw_ext( 'shortcodes' );
+			$__sc_ver = $__sc_ext->manifest->get_version();
+			wp_enqueue_style( 'fw-shortcode-section-background-video', fw_min_uri( $__sc_ext->get_uri( '/shortcodes/section/static/css/background.css' ) ), array(), $__sc_ver );
+			wp_enqueue_script( 'fw-shortcode-section', fw_min_uri( $__sc_ext->get_uri( '/shortcodes/section/static/js/background.init.js' ) ), array(), $__sc_ver, true );
+		}
 	}
 }
 

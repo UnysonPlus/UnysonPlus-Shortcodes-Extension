@@ -358,7 +358,28 @@
 				'click .edit-options': 'editOptions',
 				'click .column-item-clone': 'cloneItem',
 				'click .column-item-delete': 'removeItem',
-				'click .column-item-collapse': 'collapseItem'
+				'click .column-item-collapse': 'collapseItem',
+				'mouseenter': 'prefetchOptions',
+				'mouseleave': 'cancelPrefetchOptions'
+			},
+			prefetchOptions: function () {
+				// Pointer resting on the item: build its options panel now, so the
+				// click opens it from the cache instead of waiting on the server.
+				if (this._prefetchTimer || fw.isEmpty(this.initOptions.modalOptions)
+					|| !fw.options || !fw.options.fetchHtml || !fw.options.fetchHtml.prefetch) {
+					return;
+				}
+
+				var view = this;
+
+				this._prefetchTimer = setTimeout(function () {
+					view._prefetchTimer = 0;
+					fw.options.fetchHtml.prefetch(view.initOptions.modalOptions, view.model.get('atts'), { remote_tabs: true });
+				}, 150);
+			},
+			cancelPrefetchOptions: function () {
+				clearTimeout(this._prefetchTimer);
+				this._prefetchTimer = 0;
 			},
 			lazyInitModal: function () {
 				this.lazyInitModal = function (){};

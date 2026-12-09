@@ -358,3 +358,5 @@ table th[class*="col-"] {
 	content: "\f058";
 	color: #06cb00;
 }
+/* A wide table scrolls sideways inside its own box instead of widening the whole page on a phone. */
+div.table { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }

@@ -185,6 +185,13 @@
 		drawDownload();
 	}
 
+	// The element's live demo page on demos.unysonplus.com, when it has one.
+	function demoUrlFor( item ) {
+		var map = cfg.demos || {};
+		var key = item.tag || String( item.slug || '' ).replace( /-/g, '_' );
+		return map[ key ] ? 'https://demos.unysonplus.com/' + map[ key ] + '/' : '';
+	}
+
 	function renderDetail( item ) {
 		var iconHtml  = item.kind === 'element' ? iconHtmlFor( item.tag ) : catalogIcon( item );
 		var pill      = item.kind === 'element' ? ( item.tab || '' ) : t( 'availableToInstall', 'Download more' );
@@ -198,7 +205,8 @@
 				'</div>' +
 			'</div>' +
 			( item.description ? '<p class="upw-scl-d-desc">' + escapeHtml( item.description ) + '</p>' : '' ) +
-			'<div class="upw-scl-d-act"></div>'
+			'<div class="upw-scl-d-act"></div>' +
+			( demoUrlFor( item ) ? '<a class="upw-scl-d-demo" href="' + escapeHtml( demoUrlFor( item ) ) + '" target="_blank" rel="noopener">' + escapeHtml( t( 'viewDemo', 'See it in action on the demo site' ) ) + ' <span aria-hidden="true">&#8599;</span></a>' : '' )
 		);
 		$detail.empty().append( $d );
 		renderAction( item, $detail.find( '.upw-scl-d-act' ) );

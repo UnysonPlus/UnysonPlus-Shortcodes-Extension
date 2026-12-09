@@ -49,3 +49,9 @@
 @media (max-width: 782px) {
     .posts--mode-slider .posts__card { flex-basis: calc((100% - (var(--posts-cols-m) - 1) * var(--posts-col-gap)) / var(--posts-cols-m)); }
 }
+
+/* Phones: "outside" arrows would sit past the screen edge (and widen the page), so they move in. */
+@media (max-width: 782px) {
+    .posts--mode-slider[data-slider-arrows="outside"] .posts__slider-arrow--prev { left: 0.5rem; }
+    .posts--mode-slider[data-slider-arrows="outside"] .posts__slider-arrow--next { right: 0.5rem; }
+}

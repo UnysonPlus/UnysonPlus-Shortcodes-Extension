@@ -11,3 +11,16 @@
 .fw-tl--design-alternating .fw-tl__marker { position: absolute; top: 2px; }
 .fw-tl--design-alternating .fw-tl__item:nth-child(odd) .fw-tl__marker { right: -17px; }
 .fw-tl--design-alternating .fw-tl__item:nth-child(even) .fw-tl__marker { left: -17px; }
+
+/* Phones: one column with the line on the left. Lives here (not only in styles.css) because this file
+   loads after styles.css and its desktop left:50% on even items otherwise wins and pushes them off-screen. */
+@media (max-width: 768px) {
+	.fw-tl--design-alternating .fw-tl__track::before { left: 16px; transform: none; }
+	.fw-tl--design-alternating .fw-tl__item,
+	.fw-tl--design-alternating .fw-tl__item:nth-child(odd),
+	.fw-tl--design-alternating .fw-tl__item:nth-child(even) {
+		width: 100%; left: 0; text-align: left; padding: 0 0 0 52px;
+	}
+	.fw-tl--design-alternating .fw-tl__item:nth-child(odd) .fw-tl__marker,
+	.fw-tl--design-alternating .fw-tl__item:nth-child(even) .fw-tl__marker { left: 0; right: auto; }
+}

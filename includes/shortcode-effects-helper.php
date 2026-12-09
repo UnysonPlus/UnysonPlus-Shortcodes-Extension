@@ -137,6 +137,7 @@ function sc_get_effects_fields() {
 		'effect_outline_offset' => $slider( __( 'Outline offset (px)', 'fw' ), 0, -10, 20, 1 ),
 
 		// Box shadows (stacked).
+		'effect_shadow_head' => $head( __( 'Shadows', 'fw' ) ),
 		'effect_shadows' => array(
 			'type'        => 'addable-box',
 			'label'       => __( 'Box Shadows', 'fw' ),
@@ -209,6 +210,7 @@ function sc_get_effects_fields() {
 		) ),
 
 		// Custom properties.
+		'effect_vars_head' => $head( __( 'Custom properties', 'fw' ) ),
 		'effect_vars' => array(
 			'type'        => 'addable-box',
 			'label'       => __( 'Custom Properties (CSS variables)', 'fw' ),
@@ -220,6 +222,30 @@ function sc_get_effects_fields() {
 			'value'       => array(),
 		),
 	);
+}
+endif;
+
+if ( ! function_exists( 'sc_effects_grouped' ) ) :
+/**
+ * Wrap the flat Effects fields in `group` boxes, one per section (a new group
+ * starts at every *_head heading). `group` is a layout container only, so the
+ * values stay flat on $atts.
+ */
+function sc_effects_grouped( $fields ) {
+	$out = array();
+	$cur = array();
+	$n   = 0;
+	foreach ( $fields as $k => $f ) {
+		if ( substr( $k, -5 ) === '_head' && $cur ) {
+			$out[ 'effect_group_' . ( $n++ ) ] = array( 'type' => 'group', 'options' => $cur );
+			$cur = array();
+		}
+		$cur[ $k ] = $f;
+	}
+	if ( $cur ) {
+		$out[ 'effect_group_' . $n ] = array( 'type' => 'group', 'options' => $cur );
+	}
+	return $out;
 }
 endif;
 
@@ -255,12 +281,26 @@ function sc_effects_inject_tab( $options, $tag ) {
 	if ( ! $has_tab ) {
 		return $options;
 	}
-	$options['tab_effects'] = array(
+	$tab = array(
 		'title'   => __( 'Effects', 'fw' ),
 		'type'    => 'tab',
-		'options' => sc_get_effects_fields(),
+		'options' => sc_effects_grouped( sc_get_effects_fields() ),
 	);
-	return $options;
+	// Advanced always stays the last tab: slot Effects in just before it.
+	$out = array();
+	$done = false;
+	foreach ( $options as $k => $o ) {
+		if ( ! $done && is_array( $o ) && isset( $o['type'] ) && $o['type'] === 'tab'
+			&& ( $k === 'tab_advanced' || ( isset( $o['title'] ) && strtolower( wp_strip_all_tags( (string) $o['title'] ) ) === 'advanced' ) ) ) {
+			$out['tab_effects'] = $tab;
+			$done = true;
+		}
+		$out[ $k ] = $o;
+	}
+	if ( ! $done ) {
+		$out['tab_effects'] = $tab;
+	}
+	return $out;
 }
 endif;
 

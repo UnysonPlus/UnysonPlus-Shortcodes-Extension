@@ -48,4 +48,9 @@
 		grid-row: auto;
 		grid-column: auto;
 	}
+	/* One column: the square-row sizer pseudo would take a whole empty row of its own above the
+	   first tile. Drop it and keep every tile square directly. */
+	.fw-gallery.design-metro .fw-gallery__metro { grid-auto-rows: auto; }
+	.fw-gallery.design-metro .fw-gallery__metro::before { display: none; }
+	.fw-gallery.design-metro .fw-gallery__item { aspect-ratio: 1 / 1; }
 }

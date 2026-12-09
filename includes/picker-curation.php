@@ -383,8 +383,8 @@ add_action( 'admin_head', function () {
 
 	// Toolbar control (the Library button), styled to sit beside Insert Section.
 	echo '.upw-sc-picker-tools { display: inline-flex; gap: 4px; align-items: center; }';
-	echo '.upw-sc-picker-btn { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; text-decoration: none; padding: 2px 8px; border-radius: 3px; color: inherit; }';
-	echo '.upw-sc-picker-btn:hover { background: rgba(0,0,0,.06); }';
+	echo '.upw-sc-picker-btn { display: inline-flex; align-items: center; gap: 3px; cursor: pointer; text-decoration: none; padding: 0; line-height: 17px; color: #2271b1; }';
+	echo '.upw-sc-picker-btn:hover { color: #135e96; text-decoration: underline; }';
 	echo '.upw-sc-picker-btn .dashicons { font-size: 16px; width: 16px; height: 16px; line-height: 16px; }';
 
 	// The Shortcodes Library modal (master-detail: a detail panel on the left,
@@ -408,6 +408,8 @@ add_action( 'admin_head', function () {
 	echo '.upw-scl-d-title { font-size: 17px; font-weight: 700; color: #1d2327; margin: 0 0 4px; line-height: 1.2; }';
 	echo '.upw-scl-d-pill { display: inline-block; font-size: 11px; font-weight: 600; color: #3858a6; background: #eef2fb; border-radius: 999px; padding: 2px 9px; }';
 	echo '.upw-scl-d-pill--dl { color: #8a5a00; background: #fdf3e2; }';
+	echo '.upw-scl-d-demo { display: inline-block; margin-top: 14px; font-size: 13px; color: #2271b1; text-decoration: none; }';
+	echo '.upw-scl-d-demo:hover { color: #135e96; text-decoration: underline; }';
 	echo '.upw-scl-d-desc { margin: 16px 0 0; font-size: 13px; line-height: 1.6; color: #3c434a; }';
 	echo '.upw-scl-d-act { margin-top: 18px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }';
 
@@ -484,6 +486,7 @@ add_action( 'fw:ext:page-builder:item-type:simple:enqueue_static', function () {
 		'entries'       => upw_sc_picker_library_entries(),
 		'library'       => $library,
 		'libraryUrl'    => upw_sc_picker_library_url(),
+		'demos'         => upw_sc_picker_demo_paths(),
 		'activateNonce' => wp_create_nonce( 'upw_sc_picker_activate' ),
 		'ajaxUrl'       => admin_url( 'admin-ajax.php' ),
 		'l10n'          => array(
@@ -496,6 +499,7 @@ add_action( 'fw:ext:page-builder:item-type:simple:enqueue_static', function () {
 			'activate'           => __( 'Activate', 'fw' ),
 			'activating'         => __( 'Activating…', 'fw' ),
 			'activated'          => __( 'Activated', 'fw' ),
+			'viewDemo'           => __( 'See it in action on the demo site', 'fw' ),
 			'inUse'              => __( 'In use on your site', 'fw' ),
 			'deactivate'         => __( 'Remove', 'fw' ),
 			'download'           => __( 'Download', 'fw' ),
@@ -539,3 +543,22 @@ add_action( 'wp_ajax_upw_sc_picker_activate', function () {
 	update_option( UPW_SC_PICKER_ACTIVATED_OPTION, $list, true );
 	wp_send_json_success( array( 'activated' => $list, 'hidden' => upw_sc_picker_hidden_tags() ) );
 } );
+
+/**
+ * Where each element's live demo page is on demos.unysonplus.com (path, no
+ * slashes), for the "See it in action" link in the Shortcodes Library modal.
+ * Only pages that exist are listed; filter 'upw_sc_picker_demo_paths' to change.
+ *
+ * @return array tag => path
+ */
+function upw_sc_picker_demo_paths() {
+	$map = array();
+	foreach ( array( 'section','flexbox','section-classic','bleed-section','masonry-section','container','special-heading','text-block','text-expander','divider','notification','table','toc','code-block','calendar','widget-area','media-image','media-video','gallery','image-box','image-content','before-after','image-hotspots','video-popup','map','icon','accordion','tabs','carousel','countdown','loan-calculator','counter','progress','flip-box','modal-popup','tooltip','timeline','button','call-to-action','icon-box','team-member','testimonials','posts','pricing-table','social-share','nav-menu','site-logo','site-search','social-icons','instagram','menu-toggle','column','blockquote','highlight-text','tag-list','avatar','author-box','business-info','feature-list','post-carousel','star-rating','logo-grid','newsletter','contact-form','audio-player','comparison-table','lottie','scroll-to-top','steps' ) as $slug ) {
+		$map[ str_replace( '-', '_', $slug ) ] = 'shortcodes/' . $slug;
+	}
+	foreach ( array( 'interactive-reveal', 'parallax-scene', 'image-scroll-choreography', 'text-scroll-choreography', 'model-viewer', 'rive', 'studio-scene' ) as $slug ) {
+		$map[ str_replace( '-', '_', $slug ) ] = 'animation-engine/' . $slug;
+	}
+	$map['gallery_3d'] = 'motion-gallery';
+	return apply_filters( 'upw_sc_picker_demo_paths', $map );
+}
