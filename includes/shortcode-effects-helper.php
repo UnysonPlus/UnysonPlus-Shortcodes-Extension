@@ -262,7 +262,7 @@ if ( ! function_exists( 'sc_effects_inject_tab' ) ) :
  * filters the tag denylist.
  */
 function sc_effects_inject_tab( $options, $tag ) {
-	if ( ! is_array( $options ) || isset( $options['tab_effects'] ) ) {
+	if ( ! is_array( $options ) ) {
 		return $options;
 	}
 	/** Tags that should NOT receive the Effects tab. */
@@ -281,11 +281,40 @@ function sc_effects_inject_tab( $options, $tag ) {
 	if ( ! $has_tab ) {
 		return $options;
 	}
-	$tab = array(
-		'title'   => __( 'Effects', 'fw' ),
-		'type'    => 'tab',
-		'options' => sc_effects_grouped( sc_get_effects_fields() ),
-	);
+	$shared = sc_effects_grouped( sc_get_effects_fields() );
+	if ( isset( $options['tab_effects'] ) && is_array( $options['tab_effects'] ) ) {
+		// The element has its own Effects tab (Column, Image Box): keep its controls,
+		// boxed in groups, then add the shared ones below them.
+		$own = isset( $options['tab_effects']['options'] ) && is_array( $options['tab_effects']['options'] ) ? $options['tab_effects']['options'] : array();
+		if ( isset( $own['effect_group_0'] ) ) {
+			return $options; // already merged
+		}
+		$mine = array();
+		$loose = array();
+		foreach ( $own as $k => $o ) {
+			if ( is_array( $o ) && isset( $o['type'] ) && $o['type'] === 'group' ) {
+				if ( $loose ) {
+					$mine[ 'effect_own_' . count( $mine ) ] = array( 'type' => 'group', 'options' => $loose );
+					$loose = array();
+				}
+				$mine[ $k ] = $o;
+			} else {
+				$loose[ $k ] = $o;
+			}
+		}
+		if ( $loose ) {
+			$mine[ 'effect_own_' . count( $mine ) ] = array( 'type' => 'group', 'options' => $loose );
+		}
+		$tab = $options['tab_effects'];
+		$tab['options'] = $mine + $shared;
+		unset( $options['tab_effects'] );
+	} else {
+		$tab = array(
+			'title'   => __( 'Effects', 'fw' ),
+			'type'    => 'tab',
+			'options' => $shared,
+		);
+	}
 	// Advanced always stays the last tab: slot Effects in just before it.
 	$out = array();
 	$done = false;
