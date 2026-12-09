@@ -1,0 +1,66 @@
+/**
+ * Preset class chips (Theme Settings → Components).
+ * A small, copy-on-click pill showing a preset's applyable class, in the brand
+ * green. Sits just under the preset's Name field.
+ */
+.upw-pcc {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex-wrap: wrap;
+	margin: 6px 0 2px;
+}
+
+.upw-pcc__lbl {
+	font-size: 10px;
+	font-weight: 600;
+	text-transform: uppercase;
+	letter-spacing: .05em;
+	color: #8a8f94;
+}
+
+.upw-pcc__chips {
+	display: flex;
+	gap: 6px;
+	flex-wrap: wrap;
+}
+
+.upw-pcc__chip {
+	display: inline-block;
+	cursor: pointer;
+	background: #E9FFF6;
+	color: #00795f;
+	border: 1px solid #bdeede;
+	border-radius: 5px;
+	padding: 1px 7px;
+	font-size: 12px;
+	font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+	line-height: 1.7;
+	white-space: nowrap;
+	transition: background .15s, border-color .15s, color .15s;
+}
+
+.upw-pcc__chip:hover {
+	background: #d6f7ea;
+	border-color: #00B295;
+}
+
+.upw-pcc__chip:active {
+	transform: translateY(1px);
+}
+
+.upw-pcc__chip.is-copied {
+	background: #00B295;
+	color: #fff;
+	border-color: #00B295;
+}
+
+.upw-pcc__chip.is-copied::after {
+	content: " \2713 copied";
+}
+
+.upw-pcc__hint {
+	font-size: 11px;
+	color: #b0b4b8;
+	font-style: italic;
+}

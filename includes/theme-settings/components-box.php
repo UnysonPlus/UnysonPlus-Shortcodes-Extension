@@ -17,6 +17,7 @@ $options = array(
 	'border_presets' => array(
 		'label'         => __( 'Box Presets', 'fw' ),
 		'type'          => 'border-presets',
+		'attr'          => array( 'data-upw-pcc-prefixes' => 'boxp', 'data-upw-pcc-namekey' => 'preset_name', 'data-upw-pcc-boxsel' => '.fw-option-type-border-presets-item' ),
 		'color-choices' => $cc,
 		'value'         => function_exists( 'unysonplus_default_border_presets' ) ? unysonplus_default_border_presets() : array(),
 		'desc'          => __( 'A reusable card style — border, corner radius, padding, box-shadow and an optional background fill (color / gradient / image). Each preset produces a <code>.boxp-{name}</code> class with a live preview — pick it on a Column (Styling → Box Preset), a Table (Table Options → Frame), or a Countdown. Set per Default / Hover state.', 'fw' ),

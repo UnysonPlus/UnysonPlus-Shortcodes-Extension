@@ -170,6 +170,23 @@ add_action( 'admin_enqueue_scripts', function () {
 		true
 	);
 
+	// Preset class chips — shows each preset's applyable class (e.g. `.boxp-card`)
+	// next to its Name, live + copy-on-click, so a preset can be applied by hand.
+	// Driven by data-upw-pcc-* attributes on each preset option's wrapper.
+	wp_enqueue_style(
+		'upw-preset-class-chip',
+		$ext->get_declared_URI( '/static/css/preset-class-chip.css' ),
+		array(),
+		$ver
+	);
+	wp_enqueue_script(
+		'upw-preset-class-chip',
+		$ext->get_declared_URI( '/static/js/preset-class-chip.js' ),
+		array( 'jquery' ),
+		$ver,
+		true
+	);
+
 	// Element Designs manager (Components → Element Designs) — a client-side grid over
 	// the uploads design catalog, talking to the fw_design_lib_manage AJAX endpoint.
 	if ( function_exists( 'fw_design_lib_installed_items' ) ) {

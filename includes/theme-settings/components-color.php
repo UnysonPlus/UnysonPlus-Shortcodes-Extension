@@ -17,7 +17,7 @@ $options = array(
 		'desc'            => __( 'Swatches used by the Text Color / Background Color dropdowns in every shortcode\'s Styling tab, and by the Button / Border / Table preset color fields. Each becomes <code>.text-{slug}</code> / <code>.bg-{slug}</code> and a <code>--color-{slug}</code> CSS variable.', 'fw' ),
 		'sortable'        => true,
 		'box-duplicate'   => true,
-		'attr'            => array( 'class' => 'fw-preset-2col' ),
+		'attr'            => array( 'class' => 'fw-preset-2col', 'data-upw-pcc-prefixes' => 'text,bg', 'data-upw-pcc-namekey' => 'name' ),
 		'width'           => 'full',
 		'add-button-text' => __( 'Add another colour', 'fw' ),
 		'box-options'     => array(

@@ -1828,15 +1828,10 @@ if ( ! function_exists( 'sc_get_font_size_preset_choices' ) ) :
 				? unysonplus_text_style_is_set( $entry )
 				: ( ! empty( $entry['size'] ) || ! empty( $entry['weight'] ) || ! empty( $entry['transform'] ) );
 			if ( ! $has_style ) { continue; }
-			if ( ! empty( $entry['class'] ) ) {
-				$class = sc_sanitize_class( $entry['class'] );
-				if ( $class === '' ) { continue; }
-			} else {
-				if ( empty( $entry['name'] ) ) { continue; }
-				$slug = trim( preg_replace( '/[^a-z0-9]+/', '-', strtolower( $entry['name'] ) ), '-' );
-				if ( $slug === '' ) { continue; }
-				$class = 'font-' . $slug;
-			}
+			if ( empty( $entry['name'] ) ) { continue; }
+			$slug = trim( preg_replace( '/[^a-z0-9]+/', '-', strtolower( $entry['name'] ) ), '-' );
+			if ( $slug === '' ) { continue; }
+			$class = 'font-' . $slug;
 			$out[ $class ] = $entry['name'];
 		}
 		return $out;
@@ -2227,15 +2222,10 @@ if ( ! function_exists( 'sc_emit_font_size_select_admin_css' ) ) :
 		foreach ( $presets as $entry ) {
 			if ( empty( $entry['size'] ) || ! is_numeric( $entry['size'] ) ) { continue; }
 
-			if ( ! empty( $entry['class'] ) ) {
-				$class = sc_sanitize_class( $entry['class'] );
-				if ( $class === '' ) { continue; }
-			} else {
-				if ( empty( $entry['name'] ) ) { continue; }
-				$slug = trim( preg_replace( '/[^a-z0-9]+/', '-', strtolower( $entry['name'] ) ), '-' );
-				if ( $slug === '' ) { continue; }
-				$class = 'font-' . $slug;
-			}
+			if ( empty( $entry['name'] ) ) { continue; }
+			$slug = trim( preg_replace( '/[^a-z0-9]+/', '-', strtolower( $entry['name'] ) ), '-' );
+			if ( $slug === '' ) { continue; }
+			$class = 'font-' . $slug;
 
 			$size = floatval( $entry['size'] );
 			if ( $max_actual > $min_actual ) {

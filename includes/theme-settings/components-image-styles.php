@@ -67,7 +67,7 @@ $options = array(
 		'desc'            => __( 'Reusable image treatments. Each becomes a <code>.imgs-{name}</code> you pick on any element with an image (Styling → Image Style) — crop, corners, mask, filter and a legibility scrim. Advanced one-offs go in the element\'s <strong>Custom CSS</strong>. Animated hover lives in the Animation Engine.', 'fw' ),
 		'sortable'        => true,
 		'box-duplicate'   => true,
-		'attr'            => array( 'class' => 'fw-preset-2col' ),
+		'attr'            => array( 'class' => 'fw-preset-2col', 'data-upw-pcc-prefixes' => 'imgs', 'data-upw-pcc-namekey' => 'style_name' ),
 		'width'           => 'full',
 		'add-button-text' => __( 'Add Image Style', 'fw' ),
 		'box-options'     => array(

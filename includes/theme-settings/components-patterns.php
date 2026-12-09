@@ -85,7 +85,7 @@ if ( ! in_array( 'unysonplus-theme', array( get_template(), get_stylesheet() ), 
 		// Same compact multi-column preset grid the Color / Text Styles / Spacing tabs use
 		// (`.fw-preset-2col` is a 3-column grid in theme-settings-presets.css). Rows collapse
 		// to their preview + name by default (addable-box adds `closed`); expand to edit.
-		'attr'            => array( 'class' => 'fw-preset-2col' ),
+		'attr'            => array( 'class' => 'fw-preset-2col', 'data-upw-pcc-prefixes' => 'pattern', 'data-upw-pcc-namekey' => 'pattern_name' ),
 		'width'           => 'full',
 		'add-button-text' => __( 'Add Pattern', 'fw' ),
 		'box-options'     => array(

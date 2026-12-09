@@ -61,6 +61,7 @@ $options = array(
 	'section_style_presets' => array(
 		'label'           => __( 'Section Styles', 'fw' ),
 		'type'            => 'addable-box',
+		'attr'            => array( 'data-upw-pcc-prefixes' => 'section-', 'data-upw-pcc-namekey' => 'style_name' ),
 		'width'           => 'full',
 		'value'           => function_exists( 'unysonplus_default_section_style_presets' ) ? unysonplus_default_section_style_presets() : array(),
 		'desc'            => __( 'Reusable section skins. Each produces a <code>.section--{name}</code> class you pick on a Section (Layout → Section Variant). The three defaults (Alt / Light / Dark) match the built-in variants — retint them, or add your own branded bands.', 'fw' ),

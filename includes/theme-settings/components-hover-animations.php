@@ -21,6 +21,7 @@ $options = array(
 	'hover_animations' => array(
 		'label'           => __( 'Hover Animations', 'fw' ),
 		'type'            => 'addable-box',
+		'attr'            => array( 'data-upw-pcc-prefixes' => 'btnfx-c', 'data-upw-pcc-namekey' => 'name' ),
 		'value'           => function_exists( 'unysonplus_default_custom_hover_animations' ) ? unysonplus_default_custom_hover_animations() : array(),
 		'desc'            => __( 'Add your own hover effects with CSS. Use <code>{{SELECTOR}}</code> for the element (a button or a box) and <code>{{ANIM}}</code> for a unique keyframes name. Each entry appears in the Button shortcode\'s Hover Animation dropdown and in a Box Preset\'s Hover Animation field (as <code>.btnfx-c-{slug}</code>). Motion only — leave colours to the preset.', 'fw' ),
 		'sortable'        => true,

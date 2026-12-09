@@ -17,6 +17,7 @@ $options = array(
 	'button_colors' => array(
 		'label'         => __( 'Button Presets', 'fw' ),
 		'type'          => 'button-presets',
+		'attr'          => array( 'data-upw-pcc-prefixes' => 'btn', 'data-upw-pcc-namekey' => 'color_name', 'data-upw-pcc-boxsel' => '.fw-option-type-button-presets-item' ),
 		'color-choices' => $cc,
 		'value'         => function_exists( 'unysonplus_default_button_color_presets' ) ? unysonplus_default_button_color_presets() : array(),
 		'desc'          => __( 'Each preset produces a <code>.btn-{id}</code> class with a live preview. Colors reference your Color Presets. Default / Hover / Active / Focus / Disabled states, typography, box, shadow and custom CSS are all supported.', 'fw' ),
