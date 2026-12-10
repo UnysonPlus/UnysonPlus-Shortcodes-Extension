@@ -25,6 +25,7 @@ $options = array(
 	'button_sizes' => array(
 		'inline'          => true,
 		'label'           => __( 'Sizes', 'fw' ),
+		'attr'            => array( 'data-upw-pcc-prefixes' => 'btn', 'data-upw-pcc-namekey' => 'slug' ),
 		'type'            => 'addable-box',
 		'value'           => function_exists( 'unysonplus_default_button_size_presets' ) ? unysonplus_default_button_size_presets() : array(),
 		'sortable'        => true,
