@@ -44,7 +44,7 @@ class Page_Builder_Section_Item extends Page_Builder_Item
 			true
 		);
 
-		wp_localize_script(
+		( function_exists( 'fw_pb_localize_cached' ) ? 'fw_pb_localize_cached' : 'wp_localize_script' )(
 			$this->get_builder_type() . '_item_type_' . $this->get_type(),
 			str_replace('-', '_', $this->get_builder_type() . '_item_type_' . $this->get_type() . '_data'),
 			$shortcode_instance->get_item_data()

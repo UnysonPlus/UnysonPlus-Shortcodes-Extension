@@ -77,8 +77,17 @@ function sc_get_advanced_tab() {
                 // folds into `base`, so existing positioned elements are preserved.
                 'element_position' => [
                     'type'  => 'responsive',
-                    'label' => false,
-                    'desc'  => false,
+                    // The label / desc / help ride on the responsive WRAPPER (as
+                    // Overflow below does), NOT on the nested picker select. The
+                    // responsive type forces the inner control's label off and
+                    // supplies the option label itself; putting the label on the
+                    // picker select instead drew a SECOND, indented option row
+                    // inside the empty-label wrapper, which read as double spacing
+                    // above "Position". Keeping it on the wrapper renders one clean
+                    // row aligned with Overflow and the other Advanced options.
+                    'label' => __( 'Position', 'fw' ),
+                    'desc'  => __( 'Take this element out of the normal flow. Relative nudges it from its own spot; Absolute / Fixed / Sticky position it against a positioned ancestor or the viewport. The Offset row + Z-Index appear once you pick a positioned value.', 'fw' ),
+                    'help'  => __( 'Absolute needs a positioned ancestor — set the containing Section or Column to Relative for that. Z-Index and the offsets have no effect on Default / Static. Per-device via the tabs above (a blank device inherits the smaller one).', 'fw' ),
                     'value' => [ 'base' => [ 'position' => 'default' ], 'md' => '', 'lg' => '', 'xl' => '' ],
                     'inner' => [
                         'type'         => 'multi-picker',
@@ -86,9 +95,8 @@ function sc_get_advanced_tab() {
                         'picker'       => [
                             'position' => [
                                 'type'    => 'select',
-                                'label'   => __( 'Position', 'fw' ),
-                                'desc'    => __( 'Take this element out of the normal flow. Relative nudges it from its own spot; Absolute / Fixed / Sticky position it against a positioned ancestor or the viewport. The Offset row + Z-Index appear once you pick a positioned value.', 'fw' ),
-                                'help'    => __( 'Absolute needs a positioned ancestor — set the containing Section or Column to Relative for that. Z-Index and the offsets have no effect on Default / Static. Per-device via the tabs above (a blank device inherits the smaller one).', 'fw' ),
+                                'label'   => false,
+                                'desc'    => false,
                                 'choices' => [
                                     'default'  => __( 'Default', 'fw' ),
                                     'static'   => __( 'Static', 'fw' ),
