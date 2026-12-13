@@ -9,7 +9,7 @@ $manifest['description'] = __(
 	'fw' 
 );
 
-$manifest['version'] = '1.16.64';
+$manifest['version'] = '1.16.65';
 $manifest['display']     = false;
 $manifest['standalone']  = true;
 
@@ -38,6 +38,15 @@ $manifest['requires_wp']  = '5.8';
 /**
  * Changelog
  * -----------------------------------------------------------------------------
+ * 1.16.65 - Design packs live in the plugin too. A design pack uploaded on the Shortcodes
+ *          page (manifest.json of type "design" + view.php and/or styles) now installs in
+ *          framework/extensions/shortcodes/design-packs/<shortcode>/<key>/ instead of
+ *          uploads, recorded in the upw_sc_design_packs option and backed up beside the
+ *          shortcode backups; FW_Shortcodes_Design_Packs::reconcile() puts back any that
+ *          an update removed. Packs already in uploads/unysonplus/designs/ are moved once
+ *          (and keep working from there until they are); the JSON design presets, which
+ *          hold values and no code, stay in uploads.
+ *
  * 1.16.64 - Extra shortcodes live in the plugin and survive updates. Shortcodes downloaded
  *          from the Library or uploaded on the Shortcodes page now install beside the
  *          built-in ones, in framework/extensions/shortcodes/shortcodes/<name>/, so no

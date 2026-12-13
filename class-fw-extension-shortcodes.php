@@ -126,7 +126,7 @@ class FW_Extension_Shortcodes extends FW_Extension
 		require_once dirname( __FILE__ ) . '/includes/design-presets.php';
 
 		// Pluggable Designs — framework layer merging built-in designs + installed
-		// design packs (fw_sc_designs). Uses fw_design_lib_dir() from design-presets.
+		// design packs (fw_sc_designs). Packs are read via FW_Shortcodes_Design_Packs::roots().
 		require_once dirname( __FILE__ ) . '/includes/pluggable-designs.php';
 
 		// Shared "Card Rows" designer + live preview (sc_card_rows_field / _render /
@@ -175,6 +175,9 @@ class FW_Extension_Shortcodes extends FW_Extension
 		// this records and backs them up, and puts back any that an update removed.
 		require_once dirname( __FILE__ ) . '/includes/addons.php';
 		FW_Shortcodes_Addons::hooks();
+		// Installed design packs live in the plugin too (design-packs/<shortcode>/<key>/), kept the same way.
+		require_once dirname( __FILE__ ) . '/includes/design-packs.php';
+		FW_Shortcodes_Design_Packs::hooks();
 
 		// Admin settings page: enable/disable list + zip/GitHub install.
 		if ( is_admin() || wp_doing_cron() || ( defined( 'WP_CLI' ) && WP_CLI ) ) {
@@ -685,6 +688,7 @@ class FW_Extension_Shortcodes extends FW_Extension
 
 		// Put back any extra shortcode that a plugin or extension update removed, before loading.
 		FW_Shortcodes_Addons::reconcile();
+		FW_Shortcodes_Design_Packs::reconcile();
 
 		/** Filters the array of shortcode tags to disable so they are skipped when the shortcode loader registers shortcodes. */
 		$disabled_shortcodes = apply_filters('fw_ext_shortcodes_disable_shortcodes', array());

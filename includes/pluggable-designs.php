@@ -7,7 +7,7 @@
  * testimonials — views/designs/registry.php + view.php `include designs/<key>.php`
  * + static.php per-design enqueue) so that a shortcode's design list is the UNION
  * of its built-in designs AND user-installed **design packs** (PHP view partial +
- * options + assets + icon) living under the uploads catalog.
+ * options + assets + icon) installed in the plugin's design-packs/ folder.
  *
  * A design-capable shortcode calls fw_sc_designs($tag) in its three seams instead
  * of `require .../views/designs/registry.php`:
@@ -19,10 +19,11 @@
  * the picker/enqueue/dispatch treat built-in and installed designs identically.
  *
  * Design packs are admin-installed code (same trust tier as the shortcode ZIP
- * installer); they live at fw_design_lib_dir($tag)/<key>/ (a folder with
- * manifest.json {type:'design'} + view.php [+ options.php] [+ static/] [+ img/icon.svg]).
- * That same `designs/` dir also holds Tier-A JSON *presets* (folders with
- * design.json) — the two scanners are content-gated and ignore each other.
+ * installer); they live in the plugin at design-packs/<tag>/<key>/ (a folder with
+ * manifest.json {type:'design'} + view.php [+ options.php] [+ static/] [+ img/icon.svg]),
+ * recorded and backed up by FW_Shortcodes_Design_Packs so updates don't remove them.
+ * Packs from older versions may still sit in fw_design_lib_dir($tag)/<key>/ (uploads)
+ * until migrated; that folder otherwise holds only Tier-A JSON *presets* (design.json).
  */
 
 if ( ! function_exists( 'fw_sc_designs' ) ) :
@@ -107,14 +108,16 @@ if ( ! function_exists( 'fw_sc_designs' ) ) :
 			}
 		}
 
-		// 2) Installed design PACKS under uploads. A pack has a manifest.json
+		// 2) Installed design PACKS, in the plugin (design-packs/<tag>/<key>/), then any not yet moved
+		//    out of the old uploads folder. A pack has a manifest.json
 		//    {type:'design'} and is either a LAYOUT pack (ships view.php → render a
 		//    partial) or a SKIN pack (CSS only, applied via the design-<key> class →
 		//    render='skin'). The manifest may declare `render`; otherwise it's inferred
 		//    from the presence of view.php.
-		if ( function_exists( 'fw_design_lib_dir' ) ) {
-			$root     = fw_design_lib_dir( $tag );
-			$url_root = function_exists( 'fw_design_lib_url' ) ? fw_design_lib_url( $tag ) : '';
+		$pack_seen = array();
+		foreach ( class_exists( 'FW_Shortcodes_Design_Packs' ) ? FW_Shortcodes_Design_Packs::roots( $tag ) : array() as $pack_root ) {
+			$root     = $pack_root['path'];
+			$url_root = $pack_root['url'];
 			if ( is_dir( $root ) ) {
 				foreach ( (array) glob( trailingslashit( $root ) . '*', GLOB_ONLYDIR ) as $dir ) {
 					$manifest = @json_decode( @file_get_contents( $dir . '/manifest.json' ), true );
@@ -129,7 +132,8 @@ if ( ! function_exists( 'fw_sc_designs' ) ) :
 					if ( $render === 'layout' && ! $has_view ) { continue; }
 					if ( $render === 'skin' && ! $has_css ) { continue; }
 					$key = sanitize_key( isset( $manifest['design_key'] ) ? $manifest['design_key'] : basename( $dir ) );
-					if ( $key === '' ) { continue; }
+					if ( $key === '' || isset( $pack_seen[ $key ] ) ) { continue; }
+					$pack_seen[ $key ] = true;
 					$enabled = fw_sc_design_pack_enabled( $tag, $key );
 						if ( ! $enabled && ! $include_disabled ) { continue; }
 
@@ -297,7 +301,7 @@ if ( ! function_exists( 'fw_sc_design_enqueue_now' ) ) :
 		$base = 'fw-shortcode-' . str_replace( '_', '-', $tag ); // matches static.php base handle
 
 		// No BUILT-IN file for this key → it may be an installed design PACK, whose CSS/JS live in
-		// uploads and are addressed by URI rather than by a path under the extension. Those are
+		// design-packs/ and are addressed by the URI fw_sc_designs() gives, not by a shortcode path. Those are
 		// normally enqueued by fw_sc_design_enqueue() from the same per-instance action that the
 		// atts-blob regex defeats, so without this fallback a pack design never loads on a
 		// page-builder / Site-Converter page at all. Deduped by the same handle it would use.
@@ -395,9 +399,10 @@ if ( ! function_exists( 'fw_sc_design_capable_tags' ) ) :
 			$has_registry = is_readable( $base . '/views/designs/registry.php' )  // layout dispatcher
 				|| is_readable( $base . '/views/parts/registry.php' );            // CSS-skin registry
 			$has_packs    = false;
-			if ( ! $has_registry && function_exists( 'fw_design_lib_dir' ) ) {
-				$root      = fw_design_lib_dir( $tag );
-				$has_packs = is_dir( $root ) && (bool) glob( trailingslashit( $root ) . '*', GLOB_ONLYDIR );
+			if ( ! $has_registry && class_exists( 'FW_Shortcodes_Design_Packs' ) ) {
+				foreach ( FW_Shortcodes_Design_Packs::roots( $tag ) as $pack_root ) {
+					if ( is_dir( $pack_root['path'] ) && glob( trailingslashit( $pack_root['path'] ) . '*', GLOB_ONLYDIR ) ) { $has_packs = true; break; }
+				}
 			}
 			if ( $has_registry || $has_packs ) {
 				$out[ $tag ] = isset( $meta['title'] ) && $meta['title'] !== '' ? $meta['title'] : ucwords( str_replace( array( '-', '_' ), ' ', $tag ) );

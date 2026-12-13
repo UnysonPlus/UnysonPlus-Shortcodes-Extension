@@ -1562,14 +1562,14 @@ class FW_Ext_Shortcodes_Settings_Page {
 
 	/**
 	 * @internal
-	 * Delete an installed design PACK (uploads/unysonplus/designs/<tag>/<key>/).
-	 * Built-in designs cannot be deleted (only disabled). Path-contained to the
-	 * designs uploads root, and required to actually be a design pack.
+	 * Delete an installed design PACK (design-packs/<tag>/<key>/ in the plugin, or a pack not yet
+	 * moved out of uploads/unysonplus/designs/<tag>/<key>/). Built-in designs cannot be deleted (only
+	 * disabled). Path-contained to those roots, and required to actually be a design pack.
 	 */
 	public function _ajax_design_delete() {
 		$this->guard();
 
-		if ( ! function_exists( 'fw_design_lib_dir' ) ) {
+		if ( ! class_exists( 'FW_Shortcodes_Design_Packs' ) ) {
 			wp_send_json_error( array( 'message' => __( 'The design library is unavailable.', 'fw' ) ) );
 		}
 
@@ -1579,26 +1579,30 @@ class FW_Ext_Shortcodes_Settings_Page {
 			wp_send_json_error( array( 'message' => __( 'Missing design.', 'fw' ) ) );
 		}
 
-		$root   = wp_normalize_path( fw_design_lib_dir( $tag ) );
-		$target = wp_normalize_path( trailingslashit( $root ) . $key );
-
-		// Hard guard: resolved path must live inside the shortcode's designs dir…
-		if ( strpos( trailingslashit( $target ), trailingslashit( $root ) ) !== 0 || ! is_dir( $target ) ) {
-			wp_send_json_error( array( 'message' => __( 'This design cannot be deleted.', 'fw' ) ) );
+		// Every copy of the pack: the plugin's, and a leftover in uploads if one is there.
+		$targets = array();
+		foreach ( FW_Shortcodes_Design_Packs::roots( $tag ) as $pack_root ) {
+			$root   = wp_normalize_path( $pack_root['path'] );
+			$target = wp_normalize_path( trailingslashit( $root ) . $key );
+			// Hard guard: inside that root, a real folder, and a design pack (manifest.json
+			// {type:'design'}), never a stray folder or a Tier-A JSON preset.
+			if ( strpos( trailingslashit( $target ), trailingslashit( $root ) ) === 0 && is_dir( $target ) && FW_Shortcodes_Design_Packs::is_pack( $target ) ) {
+				$targets[] = $target;
+			}
 		}
-		// …and actually be a design pack (manifest.json {type:'design'}), never a
-		// stray folder or a Tier-A JSON preset.
-		$manifest = json_decode( (string) @file_get_contents( $target . '/manifest.json' ), true );
-		if ( ! is_array( $manifest ) || ( isset( $manifest['type'] ) ? $manifest['type'] : '' ) !== 'design' ) {
+		if ( ! $targets ) {
 			wp_send_json_error( array( 'message' => __( 'Only installed design packs can be deleted.', 'fw' ) ) );
 		}
 
 		require_once ABSPATH . 'wp-admin/includes/file.php';
 		WP_Filesystem();
 		global $wp_filesystem;
-		if ( ! $wp_filesystem->delete( $target, true ) ) {
-			wp_send_json_error( array( 'message' => __( 'Could not remove the design files.', 'fw' ) ) );
+		foreach ( $targets as $target ) {
+			if ( ! $wp_filesystem->delete( $target, true ) ) {
+				wp_send_json_error( array( 'message' => __( 'Could not remove the design files.', 'fw' ) ) );
+			}
 		}
+		FW_Shortcodes_Design_Packs::forget( $tag, $key );
 
 		// Drop it from the disabled map if present (keeps the option tidy).
 		if ( function_exists( 'fw_sc_design_set_enabled' ) ) {
@@ -1805,7 +1809,7 @@ class FW_Ext_Shortcodes_Settings_Page {
 
 	/**
 	 * Install a design pack folder into its target shortcode's designs dir
-	 * (uploads/unysonplus/designs/<shortcode>/<key>/). The pack is
+	 * (design-packs/<shortcode>/<key>/ in the plugin; recorded + backed up). The pack is
 	 * admin-installed code — same trust as a shortcode install.
 	 *
 	 * @return array|WP_Error  { kind:'design', tag(shortcode), key, name, title, source }
@@ -1824,7 +1828,7 @@ class FW_Ext_Shortcodes_Settings_Page {
 		if ( $shortcode === '' || ! array_key_exists( $shortcode, $this->extension->discover_all_shortcodes() ) ) {
 			return new WP_Error( 'fw_sc', __( 'The design pack targets an unknown shortcode.', 'fw' ) );
 		}
-		if ( ! function_exists( 'fw_design_lib_dir' ) ) {
+		if ( ! class_exists( 'FW_Shortcodes_Design_Packs' ) ) {
 			return new WP_Error( 'fw_sc', __( 'The design library is unavailable.', 'fw' ) );
 		}
 
@@ -1836,22 +1840,26 @@ class FW_Ext_Shortcodes_Settings_Page {
 			return new WP_Error( 'fw_sc', __( 'Could not derive a design key.', 'fw' ) );
 		}
 
-		$root = fw_design_lib_dir( $shortcode );
-		if ( ! wp_mkdir_p( $root ) ) {
-			return new WP_Error( 'fw_sc', __( 'Could not create the designs folder.', 'fw' ) );
+		// Packs are PHP, so they go in the plugin, beside the shortcodes (design-packs/<shortcode>/<key>/).
+		$root = FW_Shortcodes_Design_Packs::dir( $shortcode );
+		if ( ! wp_mkdir_p( $root ) || ! wp_is_writable( $root ) ) {
+			return new WP_Error( 'fw_sc', __( 'The plugin folder cannot be written to, so the design pack could not be installed. Ask your host to make wp-content/plugins/unysonplus writable.', 'fw' ) );
 		}
+		// A copy of the same pack still in the old uploads folder counts as installed.
+		$legacy = function_exists( 'fw_design_lib_dir' ) ? wp_normalize_path( trailingslashit( fw_design_lib_dir( $shortcode ) ) . $key ) : '';
+		if ( $legacy && ! ( is_dir( $legacy ) && FW_Shortcodes_Design_Packs::is_pack( $legacy ) ) ) { $legacy = ''; }
 		// The design_key IS the identity (it scopes the pack's CSS via .design-<key>
 		// and the saved design value), so it must stay stable. A re-install of the
 		// same key is an UPDATE — replace the existing folder rather than renaming.
 		$dest        = wp_normalize_path( trailingslashit( $root ) . $key );
-		$updated     = is_dir( $dest );
+		$updated     = is_dir( $dest ) || '' !== $legacy;
 		$new_version = isset( $manifest['version'] ) ? (string) $manifest['version'] : '';
 
 		// A same-key re-install REPLACES the existing pack — but only after the admin
 		// confirms (the JS shows a dialog comparing versions). Until confirmed, report
 		// the conflict + both versions instead of overwriting.
 		if ( $updated && ! $confirm_replace ) {
-			$cur             = json_decode( (string) @file_get_contents( $dest . '/manifest.json' ), true );
+			$cur             = json_decode( (string) @file_get_contents( ( is_dir( $dest ) ? $dest : $legacy ) . '/manifest.json' ), true );
 			$current_version = ( is_array( $cur ) && isset( $cur['version'] ) ) ? (string) $cur['version'] : '';
 			return array(
 				'kind'            => 'design',
@@ -1866,12 +1874,14 @@ class FW_Ext_Shortcodes_Settings_Page {
 
 		if ( $updated ) {
 			global $wp_filesystem;
-			$wp_filesystem->delete( $dest, true );
+			if ( is_dir( $dest ) ) { $wp_filesystem->delete( $dest, true ); }
+			if ( '' !== $legacy ) { $wp_filesystem->delete( $legacy, true ); }
 		}
 
 		$copy = copy_dir( $dir, $dest ); // WP_Filesystem already initialised by install_from_zip()
 		if ( is_wp_error( $copy ) ) { return $copy; }
 		@file_put_contents( $dest . '/.fw-source', $source );
+		FW_Shortcodes_Design_Packs::register( $shortcode, $key ); // recorded + backed up, so updates keep it
 
 		return array(
 			'kind'    => 'design',

@@ -102,8 +102,8 @@ class FW_Shortcodes_Addons {
 		self::clear_failed( $folder );
 	}
 
-	/** The backups folder, made on first use with a guard against web access. */
-	private static function backup_dir() {
+	/** The backups folder, made on first use with a guard against web access. Shared with the design packs. */
+	public static function backup_dir() {
 		if ( ! function_exists( 'fw_upw_uploads_dir' ) ) { return ''; }
 		$up = wp_upload_dir();
 		if ( ! empty( $up['error'] ) ) { return ''; }
@@ -126,8 +126,25 @@ class FW_Shortcodes_Addons {
 	/** Zip the add-on's folder into its backup (written to a temporary name, then swapped in). */
 	public static function backup( $folder ) {
 		$folder = self::clean( $folder );
-		$src    = self::dir() . '/' . $folder;
 		$zip    = '' === $folder ? '' : self::backup_file( $folder );
+		return $zip ? self::zip_tree( self::dir() . '/' . $folder, $folder, $zip ) : false;
+	}
+
+	/**
+	 * Put an add-on back from its backup: extract into a hidden folder beside it, then rename it into
+	 * place, so a half-written copy never loads. Plain PHP, so it also works on a front-end request.
+	 */
+	public static function restore( $folder ) {
+		$folder = self::clean( $folder );
+		$zip    = '' === $folder ? '' : self::backup_file( $folder );
+		return $zip ? self::unzip_tree( $zip, $folder, self::dir(), 'config.php' ) : false;
+	}
+
+	/**
+	 * Zip the folder $src into $zip, every entry under "$prefix/". Written to a temporary name first,
+	 * then swapped in, so a failed run never leaves a broken backup. Shared with the design packs.
+	 */
+	public static function zip_tree( $src, $prefix, $zip ) {
 		if ( ! $zip || ! is_dir( $src ) ) { return false; }
 
 		$files = array();
@@ -135,7 +152,7 @@ class FW_Shortcodes_Addons {
 		foreach ( $it as $file ) {
 			if ( $file->isFile() ) {
 				$abs           = wp_normalize_path( $file->getPathname() );
-				$files[ $abs ] = $folder . '/' . ltrim( substr( $abs, strlen( wp_normalize_path( $src ) ) ), '/' );
+				$files[ $abs ] = $prefix . '/' . ltrim( substr( $abs, strlen( wp_normalize_path( $src ) ) ), '/' );
 			}
 		}
 		if ( ! $files ) { return false; }
@@ -150,7 +167,7 @@ class FW_Shortcodes_Addons {
 		} else {
 			require_once ABSPATH . 'wp-admin/includes/class-pclzip.php';
 			$z  = new PclZip( $tmp );
-			$ok = $z->create( array_keys( $files ), PCLZIP_OPT_REMOVE_PATH, dirname( wp_normalize_path( $src ) ) );
+			$ok = $z->create( array_keys( $files ), PCLZIP_OPT_REMOVE_PATH, wp_normalize_path( $src ), PCLZIP_OPT_ADD_PATH, $prefix );
 			if ( ! $ok ) { @unlink( $tmp ); return false; }
 		}
 		@unlink( $zip );
@@ -158,16 +175,16 @@ class FW_Shortcodes_Addons {
 	}
 
 	/**
-	 * Put an add-on back from its backup: extract into a hidden folder beside it, then rename it into
-	 * place, so a half-written copy never loads. Plain PHP, so it also works on a front-end request.
+	 * Extract $zip (entries under "$prefix/") into $parent/$prefix: into a hidden folder first, then
+	 * renamed into place. Refuses entries outside "$prefix/" and a copy without $must_have.
 	 */
-	public static function restore( $folder ) {
-		$folder = self::clean( $folder );
-		$zip    = '' === $folder ? '' : self::backup_file( $folder );
-		$dest   = self::dir() . '/' . $folder;
-		if ( ! $zip || ! is_file( $zip ) || ! is_dir( self::dir() ) || ! wp_is_writable( self::dir() ) ) { return false; }
+	public static function unzip_tree( $zip, $prefix, $parent, $must_have ) {
+		$dest = $parent . '/' . $prefix;
+		if ( ! is_file( $zip ) || is_dir( $dest ) ) { return false; }
+		if ( ! is_dir( $parent ) && ! wp_mkdir_p( $parent ) ) { return false; }
+		if ( ! wp_is_writable( $parent ) ) { return false; }
 
-		$stage = self::dir() . '/.restore-' . $folder . '-' . wp_generate_password( 6, false, false );
+		$stage = $parent . '/.restore-' . $prefix . '-' . wp_generate_password( 6, false, false );
 		if ( ! wp_mkdir_p( $stage ) ) { return false; }
 
 		$ok = false;
@@ -177,8 +194,8 @@ class FW_Shortcodes_Addons {
 				$ok = true;
 				for ( $i = 0; $i < $z->numFiles; $i++ ) {
 					$name = wp_normalize_path( (string) $z->getNameIndex( $i ) );
-					// Only files under <folder>/, never a path that climbs out.
-					if ( 0 !== strpos( $name, $folder . '/' ) || false !== strpos( $name, '..' ) ) { $ok = false; break; }
+					// Only files under <prefix>/, never a path that climbs out.
+					if ( 0 !== strpos( $name, $prefix . '/' ) || false !== strpos( $name, '..' ) ) { $ok = false; break; }
 				}
 				$ok = $ok && $z->extractTo( $stage );
 				$z->close();
@@ -190,12 +207,12 @@ class FW_Shortcodes_Addons {
 			$ok   = is_array( $list );
 			foreach ( (array) $list as $entry ) {
 				$name = wp_normalize_path( $entry['filename'] );
-				if ( 0 !== strpos( $name, $folder . '/' ) || false !== strpos( $name, '..' ) ) { $ok = false; break; }
+				if ( 0 !== strpos( $name, $prefix . '/' ) || false !== strpos( $name, '..' ) ) { $ok = false; break; }
 			}
 			$ok = $ok && 0 !== $z->extract( PCLZIP_OPT_PATH, $stage );
 		}
 
-		$ok = $ok && is_file( $stage . '/' . $folder . '/config.php' ) && ! is_dir( $dest ) && @rename( $stage . '/' . $folder, $dest );
+		$ok = $ok && is_file( $stage . '/' . $prefix . '/' . $must_have ) && @rename( $stage . '/' . $prefix, $dest );
 		self::remove_dir( $stage );
 		return $ok;
 	}
