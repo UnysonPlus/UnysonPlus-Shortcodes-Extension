@@ -65,7 +65,7 @@ Wrapped in `group_layout` (same group key as Layout — both flatten to the same
 | `initially_open` | `select` (`first` / `none` / `all`) | `first` | Which panels are expanded on page load |
 | `collapsible` | `switch` (`yes` / `no`) | `no` | Allow all panels to be closed simultaneously |
 | `multiple_open` | `switch` (`yes` / `no`) | `no` | Allow multiple panels open at once |
-| `hash_linking` | `switch` (`yes` / `no`) | `yes` | Auto-open the panel matching the URL hash + update hash on toggle |
+| `hash_linking` | `switch` (`yes` / `no`) | `no` | Auto-open the panel matching the URL hash + update hash on toggle |
 | `show_expand_collapse_all` | `switch` (`yes` / `no`) | `no` | Render two convenience buttons above the accordion |
 
 ### Tab: Styling
@@ -121,7 +121,7 @@ Shared blocks (`animation`, `*_color`, `spacing`, the common `unique_id`/`css_id
   "icon_closed_image":"","icon_open_image":"","icon_closed_text":"+","icon_open_text":"−",
   "numbering":{"style":"none","custom":{"template":"Q{n}"}},"numbering_start":"1",
   "item_spacing":"","title_alignment":"left","initially_open":"first","collapsible":"no",
-  "multiple_open":"no","hash_linking":"yes","show_expand_collapse_all":"no"
+  "multiple_open":"no","hash_linking":"no","show_expand_collapse_all":"no"
 }
 ```
 

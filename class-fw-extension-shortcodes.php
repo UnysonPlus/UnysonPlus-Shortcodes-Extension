@@ -171,37 +171,86 @@ class FW_Extension_Shortcodes extends FW_Extension
 		// filter is consumed on the front end too (default merging), not just in admin.
 		require_once dirname( __FILE__ ) . '/includes/theme-settings/loader.php';
 
+		// Extra shortcodes (Library downloads + uploads) live in the plugin's shortcodes folder;
+		// this records and backs them up, and puts back any that an update removed.
+		require_once dirname( __FILE__ ) . '/includes/addons.php';
+		FW_Shortcodes_Addons::hooks();
+
 		// Admin settings page: enable/disable list + zip/GitHub install.
-		if ( is_admin() ) {
+		if ( is_admin() || wp_doing_cron() || ( defined( 'WP_CLI' ) && WP_CLI ) ) {
 			// Shortcodes Library — the browse-and-install-on-demand catalog. Its gallery
 			// renders as the "Library" tab on the settings page; this include provides the
 			// catalog fetch / install / uninstall / AJAX (add_action registers on load).
 			require_once dirname( __FILE__ ) . '/includes/library/installer.php';
-
+		}
+		if ( is_admin() ) {
 			require_once dirname( __FILE__ ) . '/includes/class-fw-shortcodes-settings-page.php';
 			new FW_Ext_Shortcodes_Settings_Page( $this );
 		}
 	}
 
+	/** Per theme, the library shortcodes already copied out of it: array( theme folder => slugs ). */
+	const MOVED_OPTION = 'upw_sc_lib_moved';
+
 	/**
-	 * Directory (outside the plugin tree) where user-installed shortcodes live.
-	 * Survives plugin updates. Scanned by _FW_Shortcodes_Loader::load_core_shortcodes().
+	 * Where the active theme (and its parent) keep their own shortcodes.
 	 *
-	 * @return array|null array('path' => ..., 'uri' => ...) or null if uploads unavailable.
+	 * @return array theme folder => absolute path, the active theme first
+	 */
+	public static function get_theme_shortcodes_dirs()
+	{
+		$sub = '/framework-customizations/extensions/shortcodes/shortcodes';
+
+		return array(
+			get_stylesheet() => wp_normalize_path( get_stylesheet_directory() . $sub ),
+		) + array(
+			get_template() => wp_normalize_path( get_template_directory() . $sub ),
+		);
+	}
+
+	/**
+	 * The Shortcodes Library used to install into the theme. True for a folder in the
+	 * theme that has since been copied to uploads, so it must no longer be loaded.
+	 *
+	 * @param string $path   The folder holding the shortcode folders.
+	 * @param string $folder The shortcode's folder name.
+	 * @return bool
+	 */
+	public static function is_moved_out_of_theme( $path, $folder )
+	{
+		$moved = get_option( self::MOVED_OPTION, array() );
+		$theme = $moved ? array_search( wp_normalize_path( $path ), self::get_theme_shortcodes_dirs(), true ) : false;
+
+		return false !== $theme && is_array( $moved ) && in_array( $folder, isset( $moved[ $theme ] ) ? (array) $moved[ $theme ] : array(), true );
+	}
+
+	/**
+	 * Where extra shortcodes (uploaded, or downloaded from the Library) are installed: the plugin's
+	 * own shortcodes folder, beside the built-in ones. FW_Shortcodes_Addons keeps them through updates.
+	 *
+	 * @return array array('path' => ..., 'uri' => ...)
 	 */
 	public static function get_user_shortcodes_dir()
 	{
-		$upload = wp_upload_dir();
+		$ext = fw_ext( 'shortcodes' );
 
-		if ( ! empty( $upload['error'] ) ) {
-			return null;
-		}
-
-		$d = fw_upw_uploads_dir( 'shortcodes' );
 		return array(
-			'path' => $d['path'],
-			'uri'  => $d['url'],
+			'path' => FW_Shortcodes_Addons::dir(),
+			'uri'  => $ext ? $ext->get_uri( '/shortcodes' ) : '',
 		);
+	}
+
+	/**
+	 * Where extra shortcodes were kept before (uploads/unysonplus/shortcodes). Anything still there
+	 * (a folder that could not be moved into the plugin yet) keeps loading from it.
+	 *
+	 * @return array|null array('path' => ..., 'uri' => ...)
+	 */
+	public static function get_legacy_shortcodes_dir()
+	{
+		$d = FW_Shortcodes_Addons::legacy_dir();
+
+		return $d ? array( 'path' => $d['path'], 'uri' => $d['url'] ) : null;
 	}
 
 	/**
@@ -217,17 +266,17 @@ class FW_Extension_Shortcodes extends FW_Extension
 	{
 		$result = array();
 
-		// Core (bundled) shortcodes.
+		// Bundled shortcodes, and the extra ones installed beside them (told apart by their marker).
 		$core_path = $this->get_path( '/shortcodes' );
 		$core_uri  = $this->get_uri( '/shortcodes' );
-		foreach ( $this->_scan_shortcode_folder( $core_path, $core_uri, 'core', false ) as $tag => $meta ) {
+		foreach ( $this->_scan_shortcode_folder( $core_path, $core_uri, 'core', 'auto' ) as $tag => $meta ) {
 			$result[ $tag ] = $meta;
 		}
 
-		// Active-theme customizations tree: where the Shortcodes Library installs, and
-		// where a developer hand-writes a site-specific shortcode. The runtime loader
+		// Active-theme customizations tree: where a developer hand-writes a site-specific
+		// shortcode (and the Shortcodes Library once installed). The runtime loader
 		// scans this tree (between core and uploads), so the settings list must see it
-		// too -- otherwise a Library-installed element runs on the site yet is invisible
+		// too -- otherwise such an element runs on the site yet is invisible
 		// here: it can never be enabled/disabled and never enters the "known" universe,
 		// and the uploads installer's collision check (which calls this method) would let
 		// a new upload silently shadow it.
@@ -236,14 +285,14 @@ class FW_Extension_Shortcodes extends FW_Extension
 		if ( file_exists( $theme_path ) ) {
 			foreach ( $this->_scan_shortcode_folder( $theme_path, $theme_uri, 'theme', false ) as $tag => $meta ) {
 				// Core wins (loader precedence is core > theme > uploads).
-				if ( ! isset( $result[ $tag ] ) ) {
+				if ( ! isset( $result[ $tag ] ) && ! self::is_moved_out_of_theme( $theme_path, $meta['dir'] ) ) {
 					$result[ $tag ] = $meta;
 				}
 			}
 		}
 
-		// User-installed shortcodes (uploads dir).
-		$user_dir = self::get_user_shortcodes_dir();
+		// Extra shortcodes not yet moved out of uploads.
+		$user_dir = self::get_legacy_shortcodes_dir();
 		if ( $user_dir && file_exists( $user_dir['path'] ) ) {
 			foreach ( $this->_scan_shortcode_folder( $user_dir['path'], $user_dir['uri'], 'uploaded', true ) as $tag => $meta ) {
 				// A core or theme tag of the same name wins (matches loader behaviour).
@@ -261,10 +310,10 @@ class FW_Extension_Shortcodes extends FW_Extension
 	 * @param string $path
 	 * @param string $uri
 	 * @param string $default_source 'core' | 'uploaded'
-	 * @param bool   $deletable
+	 * @param bool|string $deletable true / false, or 'auto': only the extra shortcodes (those with a marker)
 	 * @return array tag => meta
 	 */
-	private function _scan_shortcode_folder( $path, $uri, $default_source, $deletable )
+	private function _scan_shortcode_folder( $path, $uri, $default_source, $deletable_mode )
 	{
 		$out = array();
 
@@ -295,7 +344,9 @@ class FW_Extension_Shortcodes extends FW_Extension
 				}
 			}
 
-			$source = $default_source;
+			$deletable = ( 'auto' === $deletable_mode ) ? FW_Shortcodes_Addons::is_addon( $dir ) : (bool) $deletable_mode;
+
+			$source = ( $deletable && file_exists( $dir . '/.upw-version' ) ) ? 'library' : $default_source;
 			if ( $deletable && file_exists( $dir . '/.fw-source' ) ) {
 				$marker = trim( (string) @file_get_contents( $dir . '/.fw-source' ) );
 				if ( in_array( $marker, array( 'zip', 'github', 'uploaded' ), true ) ) {
@@ -631,6 +682,9 @@ class FW_Extension_Shortcodes extends FW_Extension
 		}
 
 		$is_loading = true;
+
+		// Put back any extra shortcode that a plugin or extension update removed, before loading.
+		FW_Shortcodes_Addons::reconcile();
 
 		/** Filters the array of shortcode tags to disable so they are skipped when the shortcode loader registers shortcodes. */
 		$disabled_shortcodes = apply_filters('fw_ext_shortcodes_disable_shortcodes', array());

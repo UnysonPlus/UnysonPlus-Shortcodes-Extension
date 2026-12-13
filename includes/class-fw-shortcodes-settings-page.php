@@ -8,8 +8,9 @@
  * - Lists every discovered shortcode (core + user-installed) with an enable/disable
  *   checkbox. Disabling feeds FW_Extension_Shortcodes::_filter_disabled_from_settings()
  *   which removes the shortcode from registration, the page-builder and the editor.
- * - Installs new shortcodes from a .zip upload or a GitHub URL into the update-safe
- *   uploads directory (FW_Extension_Shortcodes::get_user_shortcodes_dir()).
+ * - Installs new shortcodes from a .zip upload or a GitHub URL into the
+ *   plugin's shortcodes folder (FW_Extension_Shortcodes::get_user_shortcodes_dir()), kept
+ *   through updates by FW_Shortcodes_Addons.
  * - Deletes user-installed shortcodes (core ones can only be disabled).
  *
  * @internal
@@ -1317,6 +1318,8 @@ class FW_Ext_Shortcodes_Settings_Page {
 		switch ( $source ) {
 			case 'core':
 				return __( 'Core', 'fw' );
+			case 'library':
+				return __( 'Library', 'fw' );
 			case 'github':
 				return __( 'GitHub', 'fw' );
 			case 'zip':
@@ -1484,17 +1487,26 @@ class FW_Ext_Shortcodes_Settings_Page {
 			wp_send_json_error( array( 'message' => __( 'Missing shortcode.', 'fw' ) ) );
 		}
 
-		$user_dir = FW_Extension_Shortcodes::get_user_shortcodes_dir();
-		if ( ! $user_dir ) {
-			wp_send_json_error( array( 'message' => __( 'Uploads directory is not available.', 'fw' ) ) );
+		// Extra shortcodes are in the plugin's shortcodes folder (or, not moved yet, the old
+		// uploads one). A folder there without an add-on marker is built in, never deletable.
+		$target = '';
+		$base   = '';
+		$folder = '';
+		$dirs   = array_filter( array( FW_Extension_Shortcodes::get_user_shortcodes_dir(), FW_Extension_Shortcodes::get_legacy_shortcodes_dir() ) );
+		foreach ( $dirs as $user_dir ) {
+			foreach ( array_unique( array( str_replace( '_', '-', $tag ), $tag ) ) as $name ) {
+				$try = wp_normalize_path( $user_dir['path'] . '/' . $name );
+				if ( is_dir( $try ) ) {
+					$target = $try;
+					$folder = $name;
+					$base   = wp_normalize_path( trailingslashit( $user_dir['path'] ) );
+					break 2;
+				}
+			}
 		}
 
-		$folder = str_replace( '_', '-', $tag );
-		$target = wp_normalize_path( $user_dir['path'] . '/' . $folder );
-
-		// Hard guard: the resolved path must live inside the user shortcodes dir.
-		$base = wp_normalize_path( trailingslashit( $user_dir['path'] ) );
-		if ( strpos( $target . '/', $base ) !== 0 || ! is_dir( $target ) ) {
+		// Hard guard: inside a shortcodes dir, and an add-on (never a built-in).
+		if ( '' === $target || strpos( $target . '/', $base ) !== 0 || ! FW_Shortcodes_Addons::is_addon( $target ) ) {
 			wp_send_json_error( array( 'message' => __( 'This shortcode cannot be deleted.', 'fw' ) ) );
 		}
 
@@ -1505,6 +1517,7 @@ class FW_Ext_Shortcodes_Settings_Page {
 		if ( ! $wp_filesystem->delete( $target, true ) ) {
 			wp_send_json_error( array( 'message' => __( 'Could not remove the shortcode files.', 'fw' ) ) );
 		}
+		FW_Shortcodes_Addons::forget( $folder );
 
 		// Drop it from the saved enabled list.
 		$enabled = fw_get_db_ext_settings_option( $this->extension->get_name(), self::OPTION, null );
@@ -1600,7 +1613,7 @@ class FW_Ext_Shortcodes_Settings_Page {
 	 * ---------------------------------------------------------------------- */
 
 	/**
-	 * Unzip, validate and move a shortcode folder into the uploads dir.
+	 * Unzip, validate and move a shortcode folder into the plugin's shortcodes folder.
 	 *
 	 * @param string      $zip_real_path  Absolute path to the .zip on disk.
 	 * @param string      $source         'zip' | 'github'
@@ -1674,11 +1687,10 @@ class FW_Ext_Shortcodes_Settings_Page {
 		}
 
 		$user_dir = FW_Extension_Shortcodes::get_user_shortcodes_dir();
-		if ( ! $user_dir ) {
+		if ( ! is_dir( $user_dir['path'] ) || ! wp_is_writable( $user_dir['path'] ) ) {
 			$this->rmdir( $tmp_dir );
-			return new WP_Error( 'fw_sc', __( 'Uploads directory is not available.', 'fw' ) );
+			return new WP_Error( 'fw_sc', __( 'The plugin folder cannot be written to, so the shortcode cannot be installed.', 'fw' ) );
 		}
-		wp_mkdir_p( $user_dir['path'] );
 
 		$destination = wp_normalize_path( $user_dir['path'] . '/' . $name );
 
@@ -1688,8 +1700,10 @@ class FW_Ext_Shortcodes_Settings_Page {
 			return $copy;
 		}
 
-		// Record the source for the badge.
+		// Record the source for the badge. The marker also makes it an add-on, which is then
+		// recorded and backed up so a plugin or extension update cannot lose it.
 		@file_put_contents( $destination . '/.fw-source', $source );
+		FW_Shortcodes_Addons::register( $name );
 
 		$this->rmdir( $tmp_dir );
 
@@ -1790,8 +1804,8 @@ class FW_Ext_Shortcodes_Settings_Page {
 	}
 
 	/**
-	 * Install a design pack folder into its target shortcode's uploads designs dir
-	 * (uploads/unysonplus/shortcodes/<shortcode>/designs/<key>/). The pack is
+	 * Install a design pack folder into its target shortcode's designs dir
+	 * (uploads/unysonplus/designs/<shortcode>/<key>/). The pack is
 	 * admin-installed code — same trust as a shortcode install.
 	 *
 	 * @return array|WP_Error  { kind:'design', tag(shortcode), key, name, title, source }

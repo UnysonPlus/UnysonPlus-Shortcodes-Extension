@@ -31,7 +31,7 @@
  * Every site is curated -- new and existing alike. Existing sites are protected
  * by the site-wide "used" safety net: any element used on ANY page / post /
  * template stays in the picker (shown as "In use on your site" in the Library,
- * with no Remove), so nothing a site already uses can go missing when curation
+ * and cannot be deactivated), so nothing a site already uses can go missing when curation
  * turns on; only genuinely unused elements move to the Library. The element
  * being edited on the current page is kept visible too (per-page safety net).
  *
@@ -113,6 +113,59 @@ function upw_sc_picker_essentials() {
 }
 
 /**
+ * Sets of picker tiles the Library manages as ONE entry, under a made-up tag.
+ *
+ * The Classic Layout tab (Section, Container and the column widths) is the older
+ * Bootstrap grid. Those tiles are layout item TYPES, not shortcodes: they are
+ * absent from get_builder_data(), carry no shortcode class to hide by, and a
+ * saved page stores them as "type":"column" rather than "shortcode":"...". They
+ * are also useless apart (a column needs a section), so they come and go
+ * together.
+ *
+ * @return array tag => array( types, title, tab, description, icon )
+ */
+function upw_sc_picker_groups() {
+	return array(
+		'classic_layout' => array(
+			'types'       => array( 'section', 'container', 'column' ),
+			'title'       => __( 'Classic Layout', 'fw' ),
+			'tab'         => __( 'Classic Layout', 'fw' ),
+			'description' => __( 'The older grid layout: Section, Container and the column widths (1/2, 1/3, 1/4 and so on). Kept for sites built with it. For new pages, use the Section, Flexbox and Grid in Layout Elements instead.', 'fw' ),
+			'icon'        => 'dashicons-columns',
+		),
+	);
+}
+
+/**
+ * The element tags (and group tags, see upw_sc_picker_groups) a stored builder
+ * tree uses. A cheap regex scan, not a tree decode.
+ *
+ * @param string $json
+ * @return array tag => true
+ */
+function upw_sc_picker_scan_json( $json ) {
+	$used = array();
+
+	if ( ! is_string( $json ) || '' === $json ) {
+		return $used;
+	}
+
+	if ( preg_match_all( '/"shortcode"\s*:\s*"([a-z0-9_]+)"/i', $json, $m ) ) {
+		foreach ( $m[1] as $tag ) {
+			$used[ strtolower( $tag ) ] = true;
+		}
+	}
+
+	foreach ( upw_sc_picker_groups() as $tag => $group ) {
+		if ( preg_match( '/"type"\s*:\s*"(?:' . implode( '|', $group['types'] ) . ')"/', $json ) ) {
+			$used[ $tag ] = true;
+		}
+	}
+
+	return $used;
+}
+
+/**
  * The picker mode: 'curated' (trim to essentials + used + activated) or 'all'
  * (show every element). EVERY site is curated by default -- new and existing
  * alike -- because the site-wide "used" safety net (upw_sc_picker_used_tags_site)
@@ -158,24 +211,16 @@ function upw_sc_picker_tags_in_use() {
 		return array();
 	}
 
-	$json = get_post_meta( $post_id, UPW_SC_PB_META, true );
-	if ( empty( $json ) || ! is_string( $json ) ) {
-		return array();
-	}
-
-	$used = array();
-	if ( preg_match_all( '/"shortcode"\s*:\s*"([a-z0-9_]+)"/i', $json, $m ) ) {
-		foreach ( $m[1] as $tag ) {
-			$used[ strtolower( $tag ) ] = true;
-		}
-	}
-
-	return $used;
+	return upw_sc_picker_scan_json( get_post_meta( $post_id, UPW_SC_PB_META, true ) );
 }
 
-/** Transient that caches the set of element tags used anywhere on the site. */
+/**
+ * Transient that caches the set of element tags used anywhere on the site.
+ * Versioned: a set cached before a new kind of tag was scanned for would hide
+ * tiles a site uses until it expired, so bump it when the scan changes.
+ */
 if ( ! defined( 'UPW_SC_PICKER_USED_TRANSIENT' ) ) {
-	define( 'UPW_SC_PICKER_USED_TRANSIENT', 'upw_sc_picker_used_tags' );
+	define( 'UPW_SC_PICKER_USED_TRANSIENT', 'upw_sc_picker_used_tags_v2' );
 }
 
 /**
@@ -208,11 +253,7 @@ function upw_sc_picker_used_tags_site() {
 
 	$used = array();
 	foreach ( (array) $rows as $json ) {
-		if ( is_string( $json ) && preg_match_all( '/"shortcode"\s*:\s*"([a-z0-9_]+)"/i', $json, $m ) ) {
-			foreach ( $m[1] as $tag ) {
-				$used[ strtolower( $tag ) ] = true;
-			}
-		}
+		$used += upw_sc_picker_scan_json( $json );
 	}
 
 	set_transient( UPW_SC_PICKER_USED_TRANSIENT, $used, 12 * HOUR_IN_SECONDS );
@@ -229,6 +270,15 @@ add_action( 'save_post', function ( $post_id ) {
 add_action( 'deleted_post', function () {
 	delete_transient( UPW_SC_PICKER_USED_TRANSIENT );
 } );
+// Imports and API edits write the builder meta directly, without a post save.
+foreach ( array( 'added_post_meta', 'updated_post_meta' ) as $upw_sc_hook ) {
+	add_action( $upw_sc_hook, function ( $meta_id, $post_id, $meta_key ) {
+		if ( UPW_SC_PB_META === $meta_key ) {
+			delete_transient( UPW_SC_PICKER_USED_TRANSIENT );
+		}
+	}, 10, 3 );
+}
+unset( $upw_sc_hook );
 
 /**
  * The element tags whose tiles are hidden in the curated picker: every builder
@@ -243,7 +293,10 @@ function upw_sc_picker_hidden_tags() {
 		return array();
 	}
 
-	$all  = array_keys( fw_ext( 'shortcodes' )->get_builder_data() );
+	$all  = array_merge(
+		array_keys( fw_ext( 'shortcodes' )->get_builder_data() ),
+		array_keys( upw_sc_picker_groups() )
+	);
 	$keep = upw_sc_picker_essentials()
 		+ array_fill_keys( upw_sc_picker_activated(), true )
 		+ upw_sc_picker_used_tags_site()
@@ -261,7 +314,7 @@ function upw_sc_picker_hidden_tags() {
  * activated it. Essentials are omitted -- they are always in the picker and are
  * not managed here.
  *
- * @return array list of array( tag, title, tab, activated )
+ * @return array list of array( tag, title, tab, description, icon, group, activated, used, slug ); slug is set on a downloaded element
  */
 function upw_sc_picker_library_entries() {
 	if ( ! function_exists( 'fw_ext' ) || ! fw_ext( 'shortcodes' ) ) {
@@ -272,6 +325,16 @@ function upw_sc_picker_library_entries() {
 	$essentials = upw_sc_picker_essentials();
 	$activated  = array_fill_keys( upw_sc_picker_activated(), true );
 	$used       = upw_sc_picker_used_tags_site();
+
+	// Elements that came from the online library, and so can be deleted again.
+	$downloaded = array();
+	if ( function_exists( 'upw_sc_lib_items' ) ) {
+		foreach ( upw_sc_lib_items() as $it ) {
+			if ( 'available' !== $it['state'] && empty( $it['in_theme'] ) ) {
+				$downloaded[ str_replace( '-', '_', $it['slug'] ) ] = $it['slug'];
+			}
+		}
+	}
 
 	$entries = array();
 	foreach ( $data as $tag => $item ) {
@@ -289,6 +352,7 @@ function upw_sc_picker_library_entries() {
 			'description' => isset( $item['description'] ) ? (string) $item['description'] : '',
 			'activated'   => isset( $activated[ $tag ] ),
 			'used'        => isset( $used[ $tag ] ),
+			'slug'        => isset( $downloaded[ $tag ] ) ? $downloaded[ $tag ] : '',
 		);
 	}
 
@@ -296,6 +360,20 @@ function upw_sc_picker_library_entries() {
 		$t = strcasecmp( $a['tab'], $b['tab'] );
 		return 0 !== $t ? $t : strcasecmp( $a['title'], $b['title'] );
 	} );
+
+	// Last, below the elements: the groups hold the older way of doing things.
+	foreach ( upw_sc_picker_groups() as $tag => $group ) {
+		$entries[] = array(
+			'tag'         => $tag,
+			'title'       => $group['title'],
+			'tab'         => $group['tab'],
+			'description' => $group['description'],
+			'icon'        => $group['icon'],
+			'group'       => true,
+			'activated'   => isset( $activated[ $tag ] ),
+			'used'        => isset( $used[ $tag ] ),
+		);
+	}
 
 	return $entries;
 }
@@ -311,7 +389,16 @@ function upw_sc_picker_library_entries() {
  */
 function upw_sc_picker_hide_css( $tags ) {
 	$selectors = array();
+	$groups    = upw_sc_picker_groups();
 	foreach ( (array) $tags as $tag ) {
+		// A group hides by layout item type, and only in the page builder: the
+		// form builder has a "section" item of its own.
+		if ( isset( $groups[ $tag ] ) ) {
+			foreach ( $groups[ $tag ]['types'] as $type ) {
+				$selectors[] = 'body.upw-sc-picker-curated [data-builder-option-type="page-builder"] > .builder-items-types .builder-item-type[data-builder-item-type="' . $type . '"]';
+			}
+			continue;
+		}
 		// Tags are [a-z0-9_]; safe as a CSS class fragment without escaping.
 		$tag = preg_replace( '/[^a-z0-9_]/i', '', (string) $tag );
 		if ( '' === $tag ) {
@@ -411,6 +498,7 @@ add_action( 'admin_head', function () {
 	echo '.upw-scl-d-demo { display: inline-block; margin-top: 14px; font-size: 13px; color: #2271b1; text-decoration: none; }';
 	echo '.upw-scl-d-demo:hover { color: #135e96; text-decoration: underline; }';
 	echo '.upw-scl-d-desc { margin: 16px 0 0; font-size: 13px; line-height: 1.6; color: #3c434a; }';
+	echo '.upw-scl-d-hint { flex-basis: 100%; margin: 0; font-size: 12px; color: #646970; }';
 	echo '.upw-scl-d-act { margin-top: 18px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }';
 
 	// Left: the browse column (search + grid).
@@ -422,22 +510,43 @@ add_action( 'admin_head', function () {
 	echo '.upw-scl-tab { margin-top: 16px; }';
 	echo '.upw-scl-tab__title { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: #646970; margin: 0 0 8px; font-weight: 700; }';
 	echo '.upw-scl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }';
-	echo '.upw-scl-card { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; padding: 14px 10px; border: 1px solid #e2e4e7; border-radius: 5px; background: #fff; cursor: pointer; font: inherit; }';
+	echo '.upw-scl-tab__head { display: flex; align-items: baseline; gap: 10px; margin: 0 0 8px; }';
+	echo '.upw-scl-tab__head .upw-scl-tab__title { margin: 0; }';
+	echo '.upw-scl-link { background: none; border: 0; padding: 0; font-size: 12px; color: #2271b1; cursor: pointer; }';
+	echo '.upw-scl-link:hover { color: #135e96; text-decoration: underline; }';
+	echo '.upw-scl-link[disabled] { color: #8c8f94; cursor: default; text-decoration: none; }';
+	echo '.upw-scl-card { position: relative; border: 1px solid #e2e4e7; border-radius: 5px; background: #fff; }';
+	echo '.upw-scl-card__main { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; width: 100%; height: 100%; padding: 14px 10px; border: 0; border-radius: 5px; background: none; cursor: pointer; font: inherit; }';
 	echo '.upw-scl-card:hover { border-color: #b4c6e0; }';
-	echo '.upw-scl-card.is-selected { border-color: #2271b1; box-shadow: 0 0 0 1px #2271b1; }';
 	echo '.upw-scl-card.is-active { background: #f3fcf5; }';
-	echo '.upw-scl-card__badge { position: absolute; top: 6px; right: 6px; color: #00a32a; display: none; }';
-	echo '.upw-scl-card.is-active .upw-scl-card__badge { display: block; }';
+	echo '.upw-scl-card.is-checked { background: #f0f6fc; border-color: #72aee6; }';
+	echo '.upw-scl-card.is-selected { border-color: #2271b1; box-shadow: 0 0 0 1px #2271b1; }';
+	echo '.upw-scl-card__check { position: absolute; top: 0; left: 0; padding: 7px; line-height: 0; cursor: pointer; }';
+	echo '.upw-scl-card__check input { margin: 0 !important; }';
+	echo '.upw-scl-card__badge { position: absolute; top: 6px; right: 6px; color: #00a32a; display: none; pointer-events: none; }';
+	echo '.upw-scl-card.is-active .upw-scl-card__badge, .upw-scl-card.is-download .upw-scl-card__badge { display: block; }';
+	echo '.upw-scl-card.is-download:not(.is-active) .upw-scl-card__badge { color: #8a5a00; }';
 	echo '.upw-scl-card__badge .dashicons { font-size: 16px; width: 16px; height: 16px; }';
+	echo '.upw-scl-intro { margin: 0; padding: 12px 18px 0; color: #646970; font-size: 13px; }';
+
+	// The bulk bar under the grid.
+	echo '.upw-scl-bar { flex: 0 0 auto; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 18px; border-top: 1px solid #e2e4e7; background: #f6f7f7; font-size: 13px; }';
+	echo '.upw-scl-bar label { display: inline-flex; align-items: center; gap: 6px; }';
+	echo '.upw-scl-bar input[type=checkbox] { margin: 0; }';
+	echo '.upw-scl-bar .upw-scl-reset { margin-left: auto; }';
+	echo '.upw-scl-msg { flex: 0 0 auto; display: flex; align-items: center; gap: 10px; padding: 9px 18px; font-size: 13px; background: #edfaef; color: #005c12; border-top: 1px solid #b8e6bf; }';
+	echo '.upw-scl-msg.is-error { background: #fcf0f1; color: #8a1f1f; border-color: #f2c3c5; }';
 	echo '.upw-scl-card__icon { width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; }';
 	echo '.upw-scl-card__icon svg, .upw-scl-card__icon img { width: 26px; height: 26px; }';
-	echo '.upw-scl-card__icon .dashicons { font-size: 26px; width: 26px; height: 26px; color: #2271b1; }';
+	echo '.upw-scl-card__icon .dashicons { font-size: 26px; width: 26px; height: 26px; color: #a7aaad; }';
 	echo '.upw-scl-card__title { font-size: 12px; font-weight: 600; color: #1d2327; line-height: 1.3; }';
 
 	// Buttons (used in the detail panel).
 	echo '.upw-scl-btn { cursor: pointer; border-radius: 3px; border: 1px solid #2271b1; background: #2271b1; color: #fff; font-size: 13px; line-height: 1; padding: 9px 16px; }';
 	echo '.upw-scl-btn:hover { background: #135e96; border-color: #135e96; }';
 	echo '.upw-scl-btn[disabled] { opacity: .6; cursor: default; }';
+	echo '.upw-scl-btn--ghost { background: #fff; color: #2271b1; }';
+	echo '.upw-scl-btn--ghost:hover { background: #f0f6fc; color: #135e96; }';
 	echo '.upw-scl-btn--danger { background: transparent; color: #b32d2e; border-color: transparent; padding: 9px 6px; }';
 	echo '.upw-scl-btn--danger:hover { color: #8a1f1f; background: transparent; }';
 	echo '.upw-scl-state { font-size: 13px; color: #00a32a; font-weight: 600; display: inline-flex; align-items: center; gap: 3px; }';
@@ -484,6 +593,7 @@ add_action( 'fw:ext:page-builder:item-type:simple:enqueue_static', function () {
 		'mode'          => upw_sc_picker_mode(),
 		'hidden'        => upw_sc_picker_hidden_tags(),
 		'entries'       => upw_sc_picker_library_entries(),
+		'groups'        => wp_list_pluck( upw_sc_picker_groups(), 'types' ),
 		'library'       => $library,
 		'libraryUrl'    => upw_sc_picker_library_url(),
 		'demos'         => upw_sc_picker_demo_paths(),
@@ -492,56 +602,91 @@ add_action( 'fw:ext:page-builder:item-type:simple:enqueue_static', function () {
 		'l10n'          => array(
 			'library'            => __( 'Shortcodes Library', 'fw' ),
 			'availableToInstall' => __( 'Download more', 'fw' ),
+			'intro'              => __( 'Extra elements, kept out of the builder until you want them. Activate one to add it to the element list.', 'fw' ),
 			'selectPrompt'       => __( 'Select an element to see what it does and add it to your picker.', 'fw' ),
 			'noneToManage'       => __( 'Every element is already in the picker.', 'fw' ),
 			'search'             => __( 'Search elements…', 'fw' ),
 			'close'              => __( 'Close', 'fw' ),
 			'activate'           => __( 'Activate', 'fw' ),
 			'activating'         => __( 'Activating…', 'fw' ),
+			'removing'           => __( 'Deactivating…', 'fw' ),
 			'activated'          => __( 'Activated', 'fw' ),
+			'insert'             => __( 'Insert into page', 'fw' ),
 			'viewDemo'           => __( 'See it in action on the demo site', 'fw' ),
 			'inUse'              => __( 'In use on your site', 'fw' ),
-			'deactivate'         => __( 'Remove', 'fw' ),
+			'inUseHint'          => __( 'It can be deactivated once no page, draft or template uses it.', 'fw' ),
+			'deactivate'         => __( 'Deactivate', 'fw' ),
+			'delete'             => __( 'Delete', 'fw' ),
+			'deleting'           => __( 'Deleting…', 'fw' ),
+			/* translators: %s is an element's name. */
+			'deleted'            => __( '%s deleted. You can download it again at any time.', 'fw' ),
+			/* translators: %s is an element's name. */
+			'deleteConfirm'      => __( 'Delete %s? This removes its files from your site. You can download it again later.', 'fw' ),
+			/* translators: %s is an element's name. */
+			'deleteOnPage'       => __( '%s is on the page you are editing. Take it off the page first.', 'fw' ),
+			'inUseHintDelete'    => __( 'It can be deactivated or deleted once no page, draft or template uses it.', 'fw' ),
 			'download'           => __( 'Download', 'fw' ),
 			'downloading'        => __( 'Downloading…', 'fw' ),
-			'reloadToFinish'     => __( 'Reload to finish', 'fw' ),
+			'reloadToFinish'     => __( 'Save your page, then reload to finish adding the downloaded elements.', 'fw' ),
 			'reload'             => __( 'Reload', 'fw' ),
 			'failed'             => __( 'Something went wrong. Please try again.', 'fw' ),
+			'selectAll'          => __( 'Select all', 'fw' ),
+			'deselectAll'        => __( 'Deselect all', 'fw' ),
+			/* translators: %s is an element's name. */
+			'selectOne'          => __( 'Select %s', 'fw' ),
+			/* translators: %d is how many elements. */
+			'nSelected'          => __( '%d selected', 'fw' ),
+			/* translators: %d is how many elements. */
+			'activateN'          => __( 'Activate (%d)', 'fw' ),
+			/* translators: %d is how many elements. */
+			'removeN'            => __( 'Deactivate (%d)', 'fw' ),
+			/* translators: %d is how many elements. */
+			'activatedN'         => __( 'Elements activated: %d', 'fw' ),
+			/* translators: %d is how many elements. */
+			'removedN'           => __( 'Elements deactivated: %d', 'fw' ),
+			/* translators: %s is a list of element names. */
+			'downloadFailed'     => __( 'Could not download: %s', 'fw' ),
+			'reset'              => __( 'Reset to essentials', 'fw' ),
+			'resetConfirm'       => __( 'Deactivate every element you activated? Elements used on your site stay, and nothing on your pages changes.', 'fw' ),
 		),
 	) );
 } );
 
 /**
  * Persist an Activate / Deactivate choice from the Shortcodes Library modal:
- * add (or remove) a non-essential tag to the user's activated-extras option, so
- * it stays in (or leaves) the picker on every later page load.
+ * add (or remove) non-essential tags to the user's activated-extras option, so
+ * they stay in (or leave) the picker on every later page load. Takes `tags[]`;
+ * a whole batch goes in one request, because parallel requests would each read
+ * the option, change it and overwrite each other.
  */
 add_action( 'wp_ajax_upw_sc_picker_activate', function () {
 	if ( ! current_user_can( 'manage_options' ) ) {
-		wp_send_json_error( array( 'message' => 'forbidden' ), 403 );
+		wp_send_json_error( array( 'message' => __( 'Not allowed.', 'fw' ) ), 403 );
 	}
 	check_ajax_referer( 'upw_sc_picker_activate', 'nonce' );
 
-	$tag    = isset( $_POST['tag'] ) ? preg_replace( '/[^a-z0-9_]/i', '', (string) wp_unslash( $_POST['tag'] ) ) : '';
-	$active = isset( $_POST['active'] ) && '0' !== (string) $_POST['active'] && '' !== (string) $_POST['active'];
+	$raw    = isset( $_POST['tags'] ) ? (array) wp_unslash( $_POST['tags'] ) : array();
+	$active = ! empty( $_POST['active'] );
 
-	// An essential is always shown and never managed here; reject rather than store noise.
+	// An essential is always shown and never managed here; drop it rather than store noise.
 	$essentials = upw_sc_picker_essentials();
-	if ( '' === $tag || isset( $essentials[ $tag ] ) ) {
-		wp_send_json_error( array( 'message' => 'bad tag' ), 400 );
+	$tags       = array();
+	foreach ( $raw as $tag ) {
+		$tag = is_string( $tag ) ? preg_replace( '/[^a-z0-9_]/i', '', $tag ) : '';
+		if ( '' !== $tag && ! isset( $essentials[ $tag ] ) ) {
+			$tags[] = $tag;
+		}
+	}
+	if ( ! $tags ) {
+		wp_send_json_error( array( 'message' => 'bad tags' ), 400 );
 	}
 
 	$list = upw_sc_picker_activated();
-	if ( $active ) {
-		if ( ! in_array( $tag, $list, true ) ) {
-			$list[] = $tag;
-		}
-	} else {
-		$list = array_values( array_diff( $list, array( $tag ) ) );
-	}
+	$list = $active ? array_merge( $list, $tags ) : array_diff( $list, $tags );
+	$list = array_values( array_unique( $list ) );
 
 	update_option( UPW_SC_PICKER_ACTIVATED_OPTION, $list, true );
-	wp_send_json_success( array( 'activated' => $list, 'hidden' => upw_sc_picker_hidden_tags() ) );
+	wp_send_json_success( array( 'activated' => $list ) );
 } );
 
 /**
@@ -559,6 +704,7 @@ function upw_sc_picker_demo_paths() {
 	foreach ( array( 'interactive-reveal', 'parallax-scene', 'image-scroll-choreography', 'text-scroll-choreography', 'model-viewer', 'rive', 'studio-scene' ) as $slug ) {
 		$map[ str_replace( '-', '_', $slug ) ] = 'animation-engine/' . $slug;
 	}
-	$map['gallery_3d'] = 'motion-gallery';
+	$map['gallery_3d']     = 'motion-gallery';
+	$map['classic_layout'] = 'shortcodes/section-classic';
 	return apply_filters( 'upw_sc_picker_demo_paths', $map );
 }

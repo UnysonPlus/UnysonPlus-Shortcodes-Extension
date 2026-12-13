@@ -7,7 +7,9 @@
  *
  * Mirrors the Template Library installer, but a shortcode is CODE: the per-item payload is
  * a zip (slug folder at root) verified against the catalog's sha256 and extracted into the
- * active theme's framework-customizations shortcodes tree, where the loader auto-registers it.
+ * plugin's own shortcodes folder, beside the built-in ones. FW_Shortcodes_Addons records and
+ * backs it up, and puts it back after a plugin or extension update. It used to go into the active
+ * theme, where a theme update erased it (see upw_sc_lib_move_out_of_theme()).
  */
 
 /* -------------------------------------------------------------------------- *
@@ -26,11 +28,9 @@ function upw_sc_lib_catalog_url() {
 	);
 }
 
-/** Install target: the ACTIVE theme's shortcodes customization tree (loader auto-registers here). */
+/** Install target: the plugin's shortcodes folder, beside the built-in ones (FW_Shortcodes_Addons keeps it through updates). */
 function upw_sc_lib_install_dir() {
-	$dir = get_stylesheet_directory() . '/framework-customizations/extensions/shortcodes/shortcodes';
-	/** Filters the directory library shortcodes install into (the active theme's shortcodes customization tree). */
-	return apply_filters( 'upw_sc_lib_install_dir', $dir );
+	return FW_Shortcodes_Addons::dir();
 }
 
 /* -------------------------------------------------------------------------- *
@@ -116,15 +116,37 @@ function upw_sc_lib_catalog( $force = false ) {
  * Installed state
  * -------------------------------------------------------------------------- */
 
-/** Slugs currently installed in the theme's shortcodes customization tree (folder + config.php). */
+/** Was this folder put here by the user (zip upload / GitHub), rather than by the library? */
+function upw_sc_lib_is_users_own( $dir ) {
+	return is_file( $dir . '/.fw-source' );
+}
+
+/** Does the active theme ship a shortcode of its own under this slug? The loader prefers it. */
+function upw_sc_lib_in_theme( $slug ) {
+	foreach ( FW_Extension_Shortcodes::get_theme_shortcodes_dirs() as $dir ) {
+		if ( is_file( $dir . '/' . $slug . '/config.php' ) && ! FW_Extension_Shortcodes::is_moved_out_of_theme( $dir, $slug ) ) {
+			return true;
+		}
+	}
+	return false;
+}
+
+/** Slugs the library has installed: a folder with its version stamp (the built-in ones have none). */
 function upw_sc_lib_installed_slugs() {
 	$dir = upw_sc_lib_install_dir();
 	if ( ! is_dir( $dir ) ) { return array(); }
 	$out = array();
-	foreach ( (array) glob( $dir . '/*', GLOB_ONLYDIR ) as $d ) {
-		if ( is_file( $d . '/config.php' ) ) { $out[] = sanitize_key( basename( $d ) ); }
+	foreach ( (array) glob( $dir . '/*/.upw-version' ) as $f ) {
+		$d = dirname( $f );
+		if ( is_file( $d . '/config.php' ) && ! upw_sc_lib_is_users_own( $d ) ) { $out[] = sanitize_key( basename( $d ) ); }
 	}
 	return $out;
+}
+
+/** A built-in shortcode of the plugin (no marker) under this slug. */
+function upw_sc_lib_is_builtin( $slug ) {
+	$dir = upw_sc_lib_install_dir() . '/' . sanitize_key( $slug );
+	return is_file( $dir . '/config.php' ) && ! FW_Shortcodes_Addons::is_addon( $dir );
 }
 
 /**
@@ -177,6 +199,9 @@ function upw_sc_lib_items() {
 				$state = version_compare( $installed_version, $it['version'], '<' ) ? 'update' : 'installed';
 			}
 		}
+		// The theme has its own: it would win over a download, so don't offer one.
+		$it['in_theme'] = ! in_array( $slug, $installed, true ) && upw_sc_lib_in_theme( $slug );
+		if ( $it['in_theme'] ) { $state = 'installed'; }
 		$it['state']             = $state;
 		$it['installed_version'] = $installed_version;
 		$it['thumb_url']         = upw_sc_lib_resolve_url( $catalog, $it['thumb'] );
@@ -200,13 +225,22 @@ function upw_sc_lib_updates_count() {
 
 /**
  * Download + install ONE shortcode by slug: fetch its zip, verify sha256, extract into the
- * theme's shortcodes customization tree (atomic). Returns true or WP_Error.
+ * install dir (atomic). Returns true or WP_Error.
  */
 function upw_sc_lib_install( $slug ) {
 	$slug    = sanitize_key( $slug );
 	$catalog = upw_sc_lib_catalog();
 	if ( '' === $slug || ! isset( $catalog['shortcodes'][ $slug ] ) ) {
 		return new WP_Error( 'unknown', __( 'Unknown shortcode.', 'fw' ) );
+	}
+	if ( upw_sc_lib_is_users_own( upw_sc_lib_install_dir() . '/' . $slug ) ) {
+		return new WP_Error( 'own', __( 'You uploaded your own version of this shortcode. Delete it first to use the library version.', 'fw' ) );
+	}
+	if ( upw_sc_lib_is_builtin( $slug ) ) {
+		return new WP_Error( 'builtin', __( 'This element is already built into Unyson+.', 'fw' ) );
+	}
+	if ( ! wp_is_writable( upw_sc_lib_install_dir() ) ) {
+		return new WP_Error( 'not_writable', __( 'The plugin folder cannot be written to, so the shortcode cannot be installed.', 'fw' ) );
 	}
 	$entry = $catalog['shortcodes'][ $slug ];
 	$url   = upw_sc_lib_resolve_url( $catalog, $entry['payload'] );
@@ -242,7 +276,7 @@ function upw_sc_lib_install( $slug ) {
 	$install_dir = upw_sc_lib_install_dir();
 	if ( ! wp_mkdir_p( $install_dir ) ) {
 		$GLOBALS['wp_filesystem']->delete( $staging, true );
-		return new WP_Error( 'mkdir', __( 'Could not create the shortcodes folder in your theme.', 'fw' ) );
+		return new WP_Error( 'mkdir', __( 'Could not create the shortcodes folder.', 'fw' ) );
 	}
 	$dest = $install_dir . '/' . $slug;
 	if ( is_dir( $dest ) ) { $GLOBALS['wp_filesystem']->delete( $dest, true ); } // replace on update
@@ -255,17 +289,32 @@ function upw_sc_lib_install( $slug ) {
 		if ( is_wp_error( $copied ) ) { $GLOBALS['wp_filesystem']->delete( $staging, true ); return $copied; }
 	}
 	$GLOBALS['wp_filesystem']->delete( $staging, true );
-	// Record the version we just installed, so the library can detect a future update.
+	// Record the version we just installed, so the library can detect a future update; the stamp
+	// also marks the folder as an add-on, which is then recorded and backed up.
 	upw_sc_lib_stamp_version( $slug, isset( $entry['version'] ) ? $entry['version'] : '' );
+	FW_Shortcodes_Addons::register( $slug );
 	return true;
 }
 
 /** Remove ONE installed shortcode's folder (guarded to the install dir + a catalog slug). */
 function upw_sc_lib_uninstall( $slug ) {
 	$slug = sanitize_key( $slug );
-	if ( '' === $slug ) { return new WP_Error( 'unknown', __( 'Unknown shortcode.', 'fw' ) ); }
+	$catalog = upw_sc_lib_catalog();
+	// Only what the library offers: a theme's own shortcodes live in the same folder.
+	if ( '' === $slug || ! isset( $catalog['shortcodes'][ $slug ] ) ) {
+		return new WP_Error( 'unknown', __( 'Unknown shortcode.', 'fw' ) );
+	}
 	$dir = upw_sc_lib_install_dir() . '/' . $slug;
+	if ( ! is_dir( $dir ) && upw_sc_lib_in_theme( $slug ) ) {
+		return new WP_Error( 'theme', __( 'This shortcode is part of your theme, so it cannot be deleted here.', 'fw' ) );
+	}
 	if ( ! is_dir( $dir ) ) { return true; } // already gone
+	if ( upw_sc_lib_is_users_own( $dir ) ) {
+		return new WP_Error( 'own', __( 'You uploaded this shortcode yourself. Delete it on the Shortcodes page.', 'fw' ) );
+	}
+	if ( ! is_file( $dir . '/.upw-version' ) ) {
+		return new WP_Error( 'builtin', __( 'This element is built into Unyson+, so it cannot be deleted.', 'fw' ) );
+	}
 	// Safety: never delete outside the install dir.
 	$real_base = wp_normalize_path( realpath( upw_sc_lib_install_dir() ) );
 	$real_dir  = wp_normalize_path( realpath( $dir ) );
@@ -275,8 +324,86 @@ function upw_sc_lib_uninstall( $slug ) {
 	require_once ABSPATH . 'wp-admin/includes/file.php';
 	WP_Filesystem();
 	$GLOBALS['wp_filesystem']->delete( $dir, true );
-	return ! is_dir( $dir ) ? true : new WP_Error( 'delete', __( 'Could not remove the shortcode folder.', 'fw' ) );
+	if ( is_dir( $dir ) ) { return new WP_Error( 'delete', __( 'Could not remove the shortcode folder.', 'fw' ) ); }
+	FW_Shortcodes_Addons::forget( $slug );
+	return true;
 }
+
+/* -------------------------------------------------------------------------- *
+ * Move out of the theme
+ * -------------------------------------------------------------------------- */
+
+/** Copy a folder with plain PHP (cron has no filesystem credentials). */
+function upw_sc_lib_copy_dir( $from, $to ) {
+	return FW_Shortcodes_Addons::copy_dir( $from, $to );
+}
+
+/** Delete a folder with plain PHP (only ever a half-made copy of our own). */
+function upw_sc_lib_remove_dir( $dir ) {
+	FW_Shortcodes_Addons::remove_dir( $dir );
+}
+
+/**
+ * Once per theme: copy the library shortcodes that were installed INTO the theme over to the
+ * install dir, and remember which, so the loader ignores the theme's copies from then on
+ * (FW_Extension_Shortcodes::is_moved_out_of_theme()). A copy that fails is left to load from
+ * the theme and tried again next time. The theme's files are never deleted: on a network
+ * another site may still be using them.
+ */
+function upw_sc_lib_move_out_of_theme() {
+	$moved = get_option( FW_Extension_Shortcodes::MOVED_OPTION, array() );
+	$moved = is_array( $moved ) ? $moved : array();
+	$todo  = array_diff_key( FW_Extension_Shortcodes::get_theme_shortcodes_dirs(), $moved );
+	if ( ! $todo ) { return; }
+
+	$install_dir = upw_sc_lib_install_dir();
+	if ( ! wp_is_writable( $install_dir ) ) { return; } // keeps loading from the theme; tried again later
+	$was         = $moved;
+	foreach ( $todo as $theme => $dir ) {
+		$folders = is_dir( $dir ) ? (array) glob( $dir . '/*', GLOB_ONLYDIR ) : array();
+		$folders = array_filter( $folders, function ( $d ) { return is_file( $d . '/config.php' ); } );
+		$slugs   = array();
+		$done    = true;
+
+		if ( $folders ) {
+			// A library shortcode carries a version stamp, or failing that a name in the catalog.
+			$catalog = upw_sc_lib_catalog();
+			$done    = ! empty( $catalog['_catalog_ok'] );
+		}
+		foreach ( $folders as $from ) {
+			$slug = basename( $from );
+			if ( ! is_file( $from . '/.upw-version' ) && ! isset( $catalog['shortcodes'][ $slug ] ) ) { continue; }
+
+			$to = $install_dir . '/' . $slug;
+			if ( is_file( $to . '/config.php' ) ) {
+				// Already copied, or a built-in / an upload of that name (which already won).
+				if ( is_file( $to . '/.upw-version' ) ) { $slugs[] = $slug; }
+				continue;
+			}
+			$tmp = $install_dir . '/.' . $slug . '-' . wp_generate_password( 6, false );
+			if ( upw_sc_lib_copy_dir( $from, $tmp ) ) {
+				// The stamp marks it as a Library add-on; an unstamped copy takes the catalog version.
+				if ( ! is_file( $tmp . '/.upw-version' ) ) {
+					@file_put_contents( $tmp . '/.upw-version', isset( $catalog['shortcodes'][ $slug ]['version'] ) ? $catalog['shortcodes'][ $slug ]['version'] : '' );
+				}
+				@unlink( $tmp . '/.fw-source' );
+			}
+			if ( is_dir( $tmp ) && @rename( $tmp, $to ) ) {
+				FW_Shortcodes_Addons::register( $slug );
+				$slugs[] = $slug;
+			} else {
+				upw_sc_lib_remove_dir( $tmp );
+				$done = false;
+			}
+		}
+		if ( $done ) { $moved[ $theme ] = $slugs; }
+	}
+	if ( $moved !== $was ) { update_option( FW_Extension_Shortcodes::MOVED_OPTION, $moved, true ); }
+}
+// Late on init, so it also runs in the cron request that auto-updates themes.
+add_action( 'init', function () {
+	if ( ! wp_doing_ajax() ) { upw_sc_lib_move_out_of_theme(); }
+}, 99 );
 
 /* -------------------------------------------------------------------------- *
  * AJAX + payload
@@ -300,8 +427,9 @@ function upw_sc_lib_installer_payload() {
 			'updating'    => __( 'Updating…', 'fw' ),
 			'updateReady' => __( 'Update available', 'fw' ),
 			'updatedMsg'  => __( 'Updated! Reload the Page Builder to use the new version.', 'fw' ),
-			'remove'      => __( 'Remove', 'fw' ),
-			'removing'    => __( 'Removing…', 'fw' ),
+			'remove'      => __( 'Delete', 'fw' ),
+			'removing'    => __( 'Deleting…', 'fw' ),
+			'confirmDelete' => __( 'Delete this shortcode? This removes its files from your site, and it stops showing on any page that uses it. You can install it again later.', 'fw' ),
 			'failed'      => __( 'Something went wrong. Please try again.', 'fw' ),
 			'offline'     => __( 'Showing the built-in list — the online catalog is unreachable right now.', 'fw' ),
 			'reload'      => __( 'Installed! Reload the Page Builder to use it.', 'fw' ),
@@ -325,7 +453,10 @@ function upw_sc_lib_ajax_manage() {
 		// An update re-installs: the installer replaces the folder and re-stamps the new version.
 		$r = upw_sc_lib_install( $slug );
 	} elseif ( 'uninstall' === $action ) {
-		$r = upw_sc_lib_uninstall( $slug );
+		$used = ( ! empty( $_POST['only_unused'] ) && function_exists( 'upw_sc_picker_used_tags_site' ) ) ? upw_sc_picker_used_tags_site() : array();
+		$r    = isset( $used[ str_replace( '-', '_', $slug ) ] )
+			? new WP_Error( 'in_use', __( 'A page on your site uses this element, so it was not deleted.', 'fw' ) )
+			: upw_sc_lib_uninstall( $slug );
 	} elseif ( 'refresh' === $action ) {
 		upw_sc_lib_catalog( true );
 		$r = true;

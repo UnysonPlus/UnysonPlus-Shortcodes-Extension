@@ -33,22 +33,38 @@ class _FW_Shortcodes_Loader
 		self::load_extension_shortcodes($shortcode_extension);
 
 		/**
-		 * Also load user-installed shortcodes from the uploads directory
-		 * (installed via the Shortcodes settings page: zip upload / GitHub URL).
-		 * Kept outside the plugin tree so they survive plugin updates.
-		 * Loaded AFTER the bundled shortcodes, so a name clash keeps the core one
-		 * (load_folder_shortcodes() skips a tag that is already defined).
+		 * Extra shortcodes (uploaded, or from the Library) now install into the plugin's own
+		 * shortcodes folder and load with the built-in ones above. Any still in their old
+		 * uploads folder (not moved yet, e.g. a read-only plugin folder) keep loading from it,
+		 * AFTER the bundled ones, so a name clash keeps the core one.
 		 */
 		if (class_exists('FW_Extension_Shortcodes')) {
-			$user_dir = FW_Extension_Shortcodes::get_user_shortcodes_dir();
+			$user_dir = FW_Extension_Shortcodes::get_legacy_shortcodes_dir();
 
 			if ($user_dir && file_exists($user_dir['path'])) {
 				self::load_folder_shortcodes('shortcodes', array(
 					'path' => $user_dir['path'],
 					'uri'  => $user_dir['uri'],
-				));
+					// A theme folder of the same name that is a shortcode of its own
+					// has already been loaded (or was copied here); only one holding
+					// loose files, such as a view, is an override of this one.
+					'loose_overrides_only' => true,
+				), self::theme_rewrites($shortcode_extension));
 			}
 		}
+	}
+
+	/** The theme folders whose files may override those of a shortcode in uploads. */
+	private static function theme_rewrites($extension)
+	{
+		$rewrites = array('paths' => array(), 'uris' => array());
+
+		foreach ($extension->get_customizations_locations() as $path => $uri) {
+			$rewrites['paths'][] = $path . '/shortcodes';
+			$rewrites['uris'][]  = $uri . '/shortcodes';
+		}
+
+		return $rewrites;
 	}
 
 	private static function load_extensions_shortcodes()
@@ -215,6 +231,14 @@ class _FW_Shortcodes_Loader
 				continue;
 			}
 
+			if (
+				'shortcodes' === $ext_name
+				&& empty($paths['loose_overrides_only'])
+				&& self::is_left_to_uploads($paths['path'], basename($shortcode_path))
+			) {
+				continue;
+			}
+
 			if (isset(self::$shortcodes[$shortcode_tag])) {
 				trigger_error(
 					sprintf(
@@ -260,6 +284,15 @@ class _FW_Shortcodes_Loader
 				foreach ($shortcode_rewrite_paths as $key => $rewrite_path) {
 					$shortcode_rewrite_paths[$key] .= '/' . $shortcode_dir;
 					$shortcode_rewrite_uris[$key]  .= '/' . $shortcode_dir;
+					// A theme folder that is a whole shortcode of its own (an older copy of an
+					// extra shortcode, e.g. the Library once installed into the theme) must not
+					// override an extra shortcode's files; only loose files such as a view do.
+					if (
+						file_exists($shortcode_rewrite_paths[$key] . '/config.php')
+						&& (!empty($paths['loose_overrides_only']) || ('shortcodes' === $ext_name && FW_Shortcodes_Addons::is_addon($shortcode_data['path'])))
+					) {
+						unset($shortcode_rewrite_paths[$key], $shortcode_rewrite_uris[$key]);
+					}
 				}
 				$shortcode_data['rewrite_paths'] = $shortcode_rewrite_paths;
 				$shortcode_data['rewrite_uris']  = $shortcode_rewrite_uris;
@@ -268,6 +301,26 @@ class _FW_Shortcodes_Loader
 			self::$extension_shortcodes[$ext_name][$shortcode_tag] = true;
 			self::$shortcodes[$shortcode_tag] = self::load_shortcode($shortcode_data);
 		}
+	}
+
+	/**
+	 * A theme folder to pass over, because the shortcode itself is elsewhere: the theme's
+	 * copy was moved out, or the theme only holds files that override parts of one still
+	 * in the old uploads folder.
+	 */
+	private static function is_left_to_uploads($path, $folder)
+	{
+		if (!in_array(wp_normalize_path($path), FW_Extension_Shortcodes::get_theme_shortcodes_dirs(), true)) {
+			return false;
+		}
+		if (FW_Extension_Shortcodes::is_moved_out_of_theme($path, $folder)) {
+			return true;
+		}
+		$user_dir = FW_Extension_Shortcodes::get_legacy_shortcodes_dir();
+
+		return $user_dir
+			&& !file_exists($path . '/' . $folder . '/config.php')
+			&& file_exists($user_dir['path'] . '/' . $folder . '/config.php');
 	}
 
 	private static function load_shortcode( $data ) {

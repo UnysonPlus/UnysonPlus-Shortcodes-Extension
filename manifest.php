@@ -9,7 +9,7 @@ $manifest['description'] = __(
 	'fw' 
 );
 
-$manifest['version'] = '1.16.59';
+$manifest['version'] = '1.16.64';
 $manifest['display']     = false;
 $manifest['standalone']  = true;
 
@@ -38,6 +38,25 @@ $manifest['requires_wp']  = '5.8';
 /**
  * Changelog
  * -----------------------------------------------------------------------------
+ * 1.16.64 - Extra shortcodes live in the plugin and survive updates. Shortcodes downloaded
+ *          from the Library or uploaded on the Shortcodes page now install beside the
+ *          built-in ones, in framework/extensions/shortcodes/shortcodes/<name>/, so no
+ *          shortcode PHP sits in uploads or in a theme. Each is marked (.upw-version or
+ *          .fw-source), recorded in the upw_sc_addons option and backed up as a zip in
+ *          uploads/unysonplus/shortcode-backups/ (web access refused). Just before the
+ *          shortcodes load, FW_Shortcodes_Addons::reconcile() puts back any that a plugin
+ *          or extension update, an FTP overwrite or a deploy removed; a Library one with
+ *          no backup is downloaded again. A built-in of the same name always wins. Ones
+ *          already in uploads or a theme are moved in once (old copies keep loading until
+ *          then).
+ *
+ * 1.16.60 - Shortcodes Library: several at once, insert, and Classic Layout. Cards can be
+ *          ticked (one by one, per group or all) and activated or removed together, and
+ *          an element can be inserted straight into the page. The Classic Layout tab
+ *          (Section, Container, column widths) is now off by default and activated from
+ *          the Library; a site that uses any of them keeps the tab automatically. Picker
+ *          tabs with nothing to show are hidden.
+ *
  * 1.16.27 - Freeform sections. The Flexbox Div gains Display "Freeform": its children
  *          sit where they are dragged in the Live Editor (left and width in % of the
  *          canvas, top in px, a layer), stored per item in the shared Advanced att

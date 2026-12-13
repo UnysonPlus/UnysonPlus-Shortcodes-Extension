@@ -62,9 +62,9 @@
 		var btn;
 		if ( isUpdate ) {
 			btn = '<button type="button" class="button button-primary upw-scl-card__btn" data-act="update" data-slug="' + esc( it.slug ) + '">' + esc( I18N.update || 'Update' ) + '</button>' +
-				'<button type="button" class="button upw-scl-card__btn upw-scl-card__btn--sub" data-act="uninstall" data-slug="' + esc( it.slug ) + '">' + esc( I18N.remove || 'Remove' ) + '</button>';
+				'<button type="button" class="button upw-scl-card__btn upw-scl-card__btn--sub" data-act="uninstall" data-slug="' + esc( it.slug ) + '">' + esc( I18N.remove || 'Delete' ) + '</button>';
 		} else if ( isInstalled ) {
-			btn = '<button type="button" class="button upw-scl-card__btn" data-act="uninstall" data-slug="' + esc( it.slug ) + '">' + esc( I18N.remove || 'Remove' ) + '</button>';
+			btn = '<button type="button" class="button upw-scl-card__btn" data-act="uninstall" data-slug="' + esc( it.slug ) + '">' + esc( I18N.remove || 'Delete' ) + '</button>';
 		} else {
 			btn = '<button type="button" class="button button-primary upw-scl-card__btn" data-act="install" data-slug="' + esc( it.slug ) + '">' + esc( I18N.install || 'Install' ) + '</button>';
 		}
@@ -124,7 +124,7 @@
 	function busyLabel( scAction ) {
 		if ( scAction === 'install' ) { return I18N.installing || 'Installing…'; }
 		if ( scAction === 'update' )  { return I18N.updating || 'Updating…'; }
-		return I18N.removing || 'Removing…';
+		return I18N.removing || 'Deleting…';
 	}
 
 	function post( scAction, slug, $btn ) {
@@ -184,6 +184,7 @@
 
 		$( document ).on( 'click', '.upw-scl-card__btn', function () {
 			var $b = $( this );
+			if ( $b.data( 'act' ) === 'uninstall' && ! window.confirm( I18N.confirmDelete || 'Delete this shortcode? This removes its files from your site.' ) ) { return; }
 			post( $b.data( 'act' ), $b.data( 'slug' ), $b );
 		} );
 
