@@ -178,6 +178,10 @@
 		} );
 	}
 
+	function reducedMotion() {
+		return !! ( window.matchMedia && window.matchMedia( '(prefers-reduced-motion: reduce)' ).matches );
+	}
+
 	/* ---- Per-wrapper init ---- */
 	function initWrapper( wrapper ) {
 		if ( wrapper.classList.contains( 'fs-background-element' ) ) { return; } // already initialised
@@ -197,10 +201,16 @@
 		if ( ytMatch ) {
 			var poster = source.poster || ( 'https://img.youtube.com/vi/' + ytMatch[ 1 ] + '/0.jpg' );
 			addPoster( container, poster );
-			addYouTube( wrapper, container, opts, ytMatch[ 1 ] );
+			if ( ! reducedMotion() ) { addYouTube( wrapper, container, opts, ytMatch[ 1 ] ); }
 		} else if ( source.mp4 || source.webm || source.ogg ) {
 			if ( source.poster ) { addPoster( container, source.poster ); }
-			addVideo( container, opts );
+			if ( reducedMotion() ) {
+				// Visitors who ask for less motion get the still: the poster when there is one (and no download of
+				// the video at all), otherwise the video's first picture, paused.
+				if ( ! source.poster ) { addVideo( container, Object.assign( {}, opts, { autoPlay: false } ) ); }
+			} else {
+				addVideo( container, opts );
+			}
 		} else if ( source.poster ) {
 			addPoster( container, source.poster );
 		}
