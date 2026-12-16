@@ -4,9 +4,10 @@
  * The server hides the non-essential element tiles with a `<style id="upw-sc-picker-hide">`
  * block gated by the body class `upw-sc-picker-curated` (so there is no flash of
  * the full grid, and hiding still works if this script never loads). This script
- * adds a single control to the builder header toolbar:
+ * adds the "Shortcodes" tab to the builder's Library window (or, with a page builder
+ * that has no Library window, a "Shortcodes Library" button with a modal of its own):
  *
- *   - a "Shortcodes Library" button that opens an in-editor modal. The modal is a
+ *   - the browser is a
  *     master-detail browser: a grid of the non-essential elements (grouped by
  *     their picker tab) on the right, and a detail panel on the left that shows
  *     the selected element's name, category, what it does, and the ACTIVATE
@@ -155,6 +156,7 @@
 	var checked  = {};        // key -> item ticked for a bulk action
 	var current  = null;      // the item in the detail panel
 	var busy     = false;
+	var host     = null;      // { $pane, library, query } when we are a tab of the Library window
 
 	function closeModal() {
 		if ( $overlay ) {
@@ -162,6 +164,12 @@
 			$overlay = null; $modal = null; $detail = null; items = []; cardByKey = {}; checked = {}; current = null;
 			$( document ).off( 'keydown.upwScl' );
 		}
+	}
+
+	/** Leave the library altogether, window included. */
+	function dismiss() {
+		closeModal();
+		if ( host ) { host.library.close(); }
 	}
 
 	function keyOf( item ) { return item.kind === 'element' ? ( 'el:' + item.tag ) : ( 'cat:' + item.slug ); }
@@ -284,7 +292,7 @@
 		if ( busy || ! canInsert( item ) ) { return; }
 		var $tile = tileFor( item.tag );
 		if ( ! isOn( item ) ) { show( [ item.tag ] ); persist( [ item.tag ], true ); }
-		closeModal();
+		dismiss();
 		$tile.trigger( 'click' );
 	}
 
@@ -459,17 +467,23 @@
 	function openModal() {
 		if ( $overlay ) { return; }
 
-		$overlay = $( '<div class="upw-scl-overlay"></div>' );
+		// The Library window brings its own title, close button, intro line and search box.
+		var head = host ? '' :
+			'<div class="upw-scl-head">' +
+				'<h2>' + escapeHtml( t( 'library', 'Shortcodes Library' ) ) + '</h2>' +
+				'<button type="button" class="upw-scl-close" aria-label="' + escapeHtml( t( 'close', 'Close' ) ) + '">&times;</button>' +
+			'</div>';
+		var intro = host ? '' :
+			'<p class="upw-scl-intro">' + escapeHtml( t( 'intro', '' ) ) + '</p>' +
+			'<div class="upw-scl-search"><input type="search" placeholder="' + escapeHtml( t( 'search', 'Search elements…' ) ) + '" /></div>';
+
+		$overlay = $( host ? '<div class="upw-scl-host"></div>' : '<div class="upw-scl-overlay"></div>' );
 		$modal = $(
-			'<div class="upw-scl-modal" role="dialog" aria-modal="true" aria-label="' + escapeHtml( t( 'library', 'Shortcodes Library' ) ) + '">' +
-				'<div class="upw-scl-head">' +
-					'<h2>' + escapeHtml( t( 'library', 'Shortcodes Library' ) ) + '</h2>' +
-					'<button type="button" class="upw-scl-close" aria-label="' + escapeHtml( t( 'close', 'Close' ) ) + '">&times;</button>' +
-				'</div>' +
+			'<div class="upw-scl-modal"' + ( host ? '' : ' role="dialog" aria-modal="true" aria-label="' + escapeHtml( t( 'library', 'Shortcodes Library' ) ) + '"' ) + '>' +
+				head +
 				'<div class="upw-scl-layout">' +
 					'<div class="upw-scl-browse">' +
-						'<p class="upw-scl-intro">' + escapeHtml( t( 'intro', '' ) ) + '</p>' +
-						'<div class="upw-scl-search"><input type="search" placeholder="' + escapeHtml( t( 'search', 'Search elements…' ) ) + '" /></div>' +
+						intro +
 						'<div class="upw-scl-body"></div>' +
 						'<div class="upw-scl-msg" role="status" style="display:none"></div>' +
 						'<div class="upw-scl-bar">' +
@@ -521,19 +535,7 @@
 		if ( firstItem ) { selectItem( firstItem, $firstCard ); } else { renderDetailEmpty(); }
 
 		// Search filters cards across all blocks.
-		$modal.find( '.upw-scl-search input' ).on( 'input', function () {
-			var q = $.trim( this.value ).toLowerCase();
-			$body.find( '.upw-scl-tab' ).each( function () {
-				var $tab = $( this ), anyVisible = false;
-				$tab.find( '.upw-scl-card' ).each( function () {
-					var vis = q === '' || ( $( this ).attr( 'data-search' ) || '' ).indexOf( q ) !== -1;
-					$( this ).toggle( vis );
-					if ( vis ) { anyVisible = true; }
-				} );
-				$tab.toggle( anyVisible );
-			} );
-			refresh();
-		} );
+		$modal.find( '.upw-scl-search input' ).on( 'input', function () { filter( $.trim( this.value ).toLowerCase() ); } );
 
 		$modal.find( '.upw-scl-all' ).on( 'change', function () { toggleAll( $body ); } );
 		$modal.find( '.upw-scl-do-add' ).on( 'click', function () { activateItems( checkedItems() ); } );
@@ -543,12 +545,54 @@
 		} );
 
 		$modal.find( '.upw-scl-close' ).on( 'click', closeModal );
-		$overlay.on( 'click', function ( ev ) { if ( ev.target === $overlay[ 0 ] ) { closeModal(); } } );
-		$( document ).on( 'keydown.upwScl', function ( ev ) { if ( ev.key === 'Escape' || ev.keyCode === 27 ) { closeModal(); } } );
+		if ( ! host ) {
+			$overlay.on( 'click', function ( ev ) { if ( ev.target === $overlay[ 0 ] ) { closeModal(); } } );
+			$( document ).on( 'keydown.upwScl', function ( ev ) { if ( ev.key === 'Escape' || ev.keyCode === 27 ) { closeModal(); } } );
+		}
 
 		$overlay.append( $modal );
-		$( document.body ).append( $overlay );
+		( host ? host.$pane : $( document.body ) ).append( $overlay );
 		refresh();
+		if ( host && host.query ) { filter( host.query ); }
+	}
+
+	/** Show only the cards whose name, tag or description holds the text. */
+	function filter( q ) {
+		if ( ! $modal ) { return; }
+		var any = false;
+		$modal.find( '.upw-scl-tab' ).each( function () {
+			var $tab = $( this ), anyVisible = false;
+			$tab.find( '.upw-scl-card' ).each( function () {
+				var vis = q === '' || ( $( this ).attr( 'data-search' ) || '' ).indexOf( q ) !== -1;
+				$( this ).toggle( vis );
+				if ( vis ) { anyVisible = any = true; }
+			} );
+			$tab.toggle( anyVisible );
+		} );
+		$modal.find( '.upw-scl-none' ).remove();
+		if ( ! any && q ) { $( '<p class="upw-scl-empty upw-scl-none"></p>' ).text( t( 'noMatch', 'No elements match.' ) ).appendTo( $modal.find( '.upw-scl-body' ) ); }
+		refresh();
+	}
+
+	/** Become the Shortcodes tab of the builder's Library window. */
+	function addTab( data ) {
+		var mine = { $pane: null, library: null, query: '' };
+		mine.library = window.upwLibrary.add( data, {
+			id: 'shortcodes',
+			label: t( 'tab', 'Shortcodes' ),
+			order: 40,
+			hint: t( 'hint', '' ),
+			placeholder: t( 'search', 'Search elements…' ),
+			mount: function ( $pane ) { mine.$pane = $pane; },
+			show: function () {
+				host = mine;
+				$types = data.$headerTools.closest( '.builder-items-types' );
+				openModal();
+			},
+			close: closeModal,
+			search: function ( q ) { mine.query = q; filter( q ); }
+		} );
+		return mine.library;
 	}
 
 	/* ---------------------------------------------------------------------- *
@@ -562,6 +606,11 @@
 
 		var $headerTools = data.$headerTools;
 		if ( ! $headerTools || ! $headerTools.length ) { return; }
+
+		if ( window.upwLibrary && addTab( data ) ) {
+			setTimeout( syncTabs, 0 );
+			return;
+		}
 
 		// Inject once per builder.
 		if ( $headerTools.find( '.upw-sc-picker-tools' ).length ) { return; }

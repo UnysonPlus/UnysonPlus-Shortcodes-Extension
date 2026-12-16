@@ -65,7 +65,12 @@ if ( ! defined( 'UPW_SC_PICKER_ACTIVATED_OPTION' ) ) {
  * @return array list of tags
  */
 function upw_sc_picker_activated() {
-	$list = get_option( UPW_SC_PICKER_ACTIVATED_OPTION, array() );
+	$list = get_option( UPW_SC_PICKER_ACTIVATED_OPTION, false );
+	if ( false === $list ) {
+		// Nothing chosen yet. Once the user activates or deactivates anything, their list is used as is.
+		/** Filters the non-essential element tags that start out activated on a site. */
+		$list = apply_filters( 'upw_sc_picker_default_activated', array( 'gallery_3d' ) );
+	}
 	if ( ! is_array( $list ) ) {
 		return array();
 	}
@@ -350,6 +355,7 @@ function upw_sc_picker_library_entries() {
 			'title'       => isset( $item['title'] ) && '' !== $item['title'] ? (string) $item['title'] : $tag,
 			'tab'         => $tab,
 			'description' => isset( $item['description'] ) ? (string) $item['description'] : '',
+			'first'       => ! empty( $item['first_in_tab'] ),
 			'activated'   => isset( $activated[ $tag ] ),
 			'used'        => isset( $used[ $tag ] ),
 			'slug'        => isset( $downloaded[ $tag ] ) ? $downloaded[ $tag ] : '',
@@ -358,7 +364,13 @@ function upw_sc_picker_library_entries() {
 
 	usort( $entries, function ( $a, $b ) {
 		$t = strcasecmp( $a['tab'], $b['tab'] );
-		return 0 !== $t ? $t : strcasecmp( $a['title'], $b['title'] );
+		if ( 0 !== $t ) {
+			return $t;
+		}
+		if ( $a['first'] !== $b['first'] ) {
+			return $a['first'] ? -1 : 1;
+		}
+		return strcasecmp( $a['title'], $b['title'] );
 	} );
 
 	// Last, below the elements: the groups hold the older way of doing things.
@@ -482,6 +494,7 @@ add_action( 'admin_head', function () {
 	echo '.upw-scl-head h2 { margin: 0; font-size: 16px; line-height: 1.2; }';
 	echo '.upw-scl-close { background: none; border: 0; font-size: 26px; line-height: 1; cursor: pointer; color: #787c82; padding: 0 4px; }';
 	echo '.upw-scl-close:hover { color: #1d2327; }';
+	echo '.upw-scl-host { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }'; // as a tab of the Library window
 	echo '.upw-scl-layout { display: flex; flex: 1 1 auto; min-height: 0; }';
 
 	// Right: the detail panel.
@@ -601,6 +614,9 @@ add_action( 'fw:ext:page-builder:item-type:simple:enqueue_static', function () {
 		'ajaxUrl'       => admin_url( 'admin-ajax.php' ),
 		'l10n'          => array(
 			'library'            => __( 'Shortcodes Library', 'fw' ),
+			'tab'                => __( 'Shortcodes', 'fw' ),
+			'hint'               => __( 'Choose which elements appear in your element list. Activate the extra ones you want, or insert one straight into the page.', 'fw' ),
+			'noMatch'            => __( 'No elements match.', 'fw' ),
 			'availableToInstall' => __( 'Download more', 'fw' ),
 			'intro'              => __( 'Extra elements, kept out of the builder until you want them. Activate one to add it to the element list.', 'fw' ),
 			'selectPrompt'       => __( 'Select an element to see what it does and add it to your picker.', 'fw' ),

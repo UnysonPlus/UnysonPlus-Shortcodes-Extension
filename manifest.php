@@ -9,7 +9,7 @@ $manifest['description'] = __(
 	'fw' 
 );
 
-$manifest['version'] = '1.16.69';
+$manifest['version'] = '1.16.70';
 $manifest['display']     = false;
 $manifest['standalone']  = true;
 
@@ -38,6 +38,10 @@ $manifest['requires_wp']  = '5.8';
 /**
  * Changelog
  * -----------------------------------------------------------------------------
+ * 1.16.70 - The Shortcodes Library is a tab of the page builder's Library window (it keeps its own
+ *          window with a Page Builder older than 1.7.31). Motion Gallery starts activated on a site
+ *          where nobody has chosen elements yet; filter upw_sc_picker_default_activated.
+ *
  * 1.16.69 - Background video: poster first, then a progress ring. A large hero video used to
  *          download alongside the page and start whenever it could. The Background > Video tab
  *          (core background-pro) now has Loading: as before, poster + progress then play, or
