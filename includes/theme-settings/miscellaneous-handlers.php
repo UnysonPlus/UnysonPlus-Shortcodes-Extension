@@ -77,7 +77,13 @@ if ( ! function_exists( 'upw_ts_custom_css' ) ) :
 	/** Returns the site-wide custom CSS from Theme Settings, sanitized, or an empty string. */
 	function upw_ts_custom_css() {
 		$css = trim( (string) upw_ts_setting( 'misc_custom_css', 'custom_css', '' ) );
-		return $css === '' ? '' : fw_admin_safe_custom_css( wp_strip_all_tags( $css ) );
+		if ( $css === '' ) {
+			return '';
+		}
+		// Only what could end the <style> element goes: pasted <style> tags, then any other `</`. Stripping every tag
+		// also ate valid CSS in angle brackets (`@property … { syntax: '<number>' }` came out as `syntax: ''`).
+		$css = (string) preg_replace( '#</?(?:style|script)\b[^>]*>#i', '', $css );
+		return fw_admin_safe_custom_css( str_replace( '</', '<\\/', $css ) );
 	}
 endif;
 
