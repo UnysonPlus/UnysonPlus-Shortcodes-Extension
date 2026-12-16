@@ -9,7 +9,7 @@ $manifest['description'] = __(
 	'fw' 
 );
 
-$manifest['version'] = '1.16.68';
+$manifest['version'] = '1.16.69';
 $manifest['display']     = false;
 $manifest['standalone']  = true;
 
@@ -38,6 +38,14 @@ $manifest['requires_wp']  = '5.8';
 /**
  * Changelog
  * -----------------------------------------------------------------------------
+ * 1.16.69 - Background video: poster first, then a progress ring. A large hero video used to
+ *          download alongside the page and start whenever it could. The Background > Video tab
+ *          (core background-pro) now has Loading: as before, poster + progress then play, or
+ *          poster + progress then a play button, plus a Button position. The file is fetched
+ *          only after the page has loaded and the section is near the screen; the ring becomes
+ *          a play / pause button. Reduced-motion and data-saver visitors download nothing until
+ *          they press play, and a missing file leaves the poster. Uploaded MP4 / WebM only.
+ *
  * 1.16.65 - Design packs live in the plugin too. A design pack uploaded on the Shortcodes
  *          page (manifest.json of type "design" + view.php and/or styles) now installs in
  *          framework/extensions/shortcodes/design-packs/<shortcode>/<key>/ instead of

@@ -86,7 +86,7 @@
 /* Lift EVERY content child of a video-background section above the video (z:0) + scrim (z:1). The video wrapper is
    a positioned z:0 element, so in-flow content would otherwise paint UNDER it (the hero heading rendered behind
    the footage). Excludes the two background layers. */
-.background-video > :not(.fs-background-container):not(.fs-background-overlay):not(.sc-shape-divider):not(.pattern-layer) {
+.background-video > :not(.fs-background-container):not(.fs-background-overlay):not(.fs-background-control):not(.sc-shape-divider):not(.pattern-layer) {
   position: relative;
   z-index: 2;
 }
@@ -138,4 +138,59 @@
 }
 .fs-background-embed.fs-background-ready iframe {
   z-index: 0;
+}
+
+/* Poster-first background video: one round control that is the progress ring, then play / pause. */
+.fs-background-control {
+  --fs-control-gap: clamp(16px, 2.5vw, 32px);
+  position: absolute;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(12, 16, 18, 0.62);
+  color: #fff;
+  cursor: pointer;
+  transition: background-color 0.2s ease, opacity 0.3s ease;
+}
+.fs-background-control[hidden] { display: none; }
+.fs-background-control:hover { background: rgba(12, 16, 18, 0.85); }
+.fs-background-control:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+.fs-background-control.is-bottom-right { right: var(--fs-control-gap); bottom: calc(var(--fs-control-gap) + var(--fs-control-lift, 0px)); }
+.fs-background-control.is-bottom-left { left: var(--fs-control-gap); bottom: calc(var(--fs-control-gap) + var(--fs-control-lift, 0px)); }
+.fs-background-control.is-bottom-center { left: calc(50% - 28px); bottom: calc(var(--fs-control-gap) + var(--fs-control-lift, 0px)); }
+.fs-background-control.is-center { left: calc(50% - 40px); top: calc(50% - 40px); width: 80px; height: 80px; }
+.fs-background-control > * { grid-area: 1 / 1; }
+.fs-background-control svg { display: block; fill: currentColor; }
+.fs-background-control__ring { width: 100%; height: 100%; transform: rotate(-90deg); transition: opacity 0.3s ease; }
+.fs-background-control__ring circle { fill: none; stroke: rgba(255, 255, 255, 0.28); stroke-width: 2.5; }
+.fs-background-control__ring .is-bar { stroke: currentColor; stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: 100; transition: stroke-dashoffset 0.2s linear; }
+.fs-background-control__num { font: 600 12px/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+.fs-background-control.is-center .fs-background-control__num { font-size: 15px; }
+.fs-background-control__play,
+.fs-background-control__pause { width: 44%; height: 44%; }
+.fs-background-control:not([data-state="loading"]) .fs-background-control__num,
+.fs-background-control[data-state="loading"] .fs-background-control__play,
+.fs-background-control[data-state="playing"] .fs-background-control__play,
+.fs-background-control:not([data-state="playing"]) .fs-background-control__pause { display: none !important; }
+.fs-background-control[data-state="loading"] { cursor: progress; }
+.fs-background-control[data-state="waiting"] .fs-background-control__ring,
+.fs-background-control[data-state="playing"] .fs-background-control__ring { opacity: 0; }
+/* Once it plays, a centred control would sit on the picture: show it only on hover or keyboard focus. */
+@media (hover: hover) {
+  .fs-background-control.is-center[data-state="playing"]:not(:focus-visible) { opacity: 0; }
+  .background-video:hover > .fs-background-control.is-center[data-state="playing"] { opacity: 1; }
+}
+.fs-background-control.is-unknown[data-state="loading"] .is-bar { stroke-dashoffset: 72; }
+.fs-background-control.is-unknown[data-state="loading"] .fs-background-control__ring { animation: fs-background-control-turn 1s linear infinite; }
+@keyframes fs-background-control-turn { to { transform: rotate(270deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .fs-background-control,
+  .fs-background-control * { transition: none; }
+  .fs-background-control.is-unknown[data-state="loading"] .fs-background-control__ring { animation-duration: 4s; }
 }

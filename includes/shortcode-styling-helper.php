@@ -2790,6 +2790,21 @@ if ( ! function_exists( 'sc_bg_pro_video_attr' ) ) :
 			'mute'     => true,
 		);
 
+		// Poster first, then a progress ring, then play (by itself or on a click). Uploaded files only: an
+		// external player reports no download progress. The labels travel with the options so the script needs
+		// no localisation of its own.
+		$loading = (string) fw_akg( 'video/loading', $bgv, 'auto' );
+		if ( ( $mp4 || $webm ) && in_array( $loading, array( 'progress', 'click' ), true ) ) {
+			$position = (string) fw_akg( 'video/control_position', $bgv, 'bottom-right' );
+			$opts['loading'] = $loading;
+			$opts['control'] = in_array( $position, array( 'bottom-right', 'bottom-left', 'bottom-center', 'center' ), true ) ? $position : 'bottom-right';
+			$opts['labels']  = array(
+				'loading' => __( 'Loading background video', 'fw' ),
+				'play'    => __( 'Play background video', 'fw' ),
+				'pause'   => __( 'Pause background video', 'fw' ),
+			);
+		}
+
 		$data_name = ( function_exists( 'fw_ext' ) && version_compare( fw_ext( 'shortcodes' )->manifest->get_version(), '1.3.9', '>=' ) )
 			? 'data-background-options'
 			: 'data-wallpaper-options';
