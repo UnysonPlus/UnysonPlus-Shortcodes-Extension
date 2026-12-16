@@ -181,9 +181,11 @@ class FW_Ext_Builder_Templates_Component_Column extends FW_Ext_Builder_Templates
 					'import_not_json'       => __('That file is not a valid JSON file', 'fw'),
 					'import_no_file'        => __('Please choose a file to import', 'fw'),
 					'save_as_global_label'  => __('Save as Global Template', 'fw'),
-					'save_as_global_desc'   => __('Store this column as a reusable, synced Global Template. Drop it into a row from Templates → Columns (Global) — editing it updates every page that uses it.', 'fw'),
+					'save_as_global_desc'   => __('Store this column as a reusable, synced Global Template. Drop it into a row from your saved templates: editing it updates every page that uses it.', 'fw'),
 					'global_save_failed'    => __('Failed to save global template', 'fw'),
-					'global_saved'          => __('Saved as Global Template. Insert it from Templates → Columns (Global).', 'fw'),
+					'global_saved'          => fw_ext('template-library')
+						? __('Saved as Global Template. Insert it from Library → Templates → My Templates.', 'fw')
+						: __('Saved as Global Template. Insert it from Templates → Columns (Global).', 'fw'),
 					'global_delete_confirm' => __('Move this Global Template to Trash? Pages using it will stop showing it until restored.', 'fw'),
 					'global_delete_failed'  => __('Failed to delete global template', 'fw'),
 				),

@@ -85,7 +85,7 @@
 						{
 							type: 'simple',
 							shortcode: 'snippet',
-							atts: { id: String(snippetId), unique_id: genUid() }
+							atts: { id: String(snippetId), source: { snippet: String(snippetId) }, unique_id: genUid() }
 						}
 					]
 				};
