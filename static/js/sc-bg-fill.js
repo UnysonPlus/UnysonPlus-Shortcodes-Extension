@@ -14,13 +14,23 @@
 	'use strict';
 	if (typeof document === 'undefined' || window.scBgFill) { return; }
 
+	function outerFlexbox(el) {
+		for (var n = el.parentElement, out = null; n && n !== document.body; n = n.parentElement) {
+			if (n.tagName === 'MAIN') { break; } // a template's page wrapper, not a band
+			if (n.classList.contains('fw-flexbox')) { out = n; }
+		}
+		return out;
+	}
+
 	function scBgFill(el) {
 		if (!el || el.__scBgDone) { return el ? el.__scBgHost : null; }
 		el.__scBgDone = true;
 
 		// Prefer the full-bleed <section> so the backdrop breaks out of the boxed,
 		// centered .fw-container; fall back to an inner container/row, then the parent.
+		// A page built from Flexboxes may have no <section>: there the outermost Flexbox is the band.
 		var host = el.closest('section, .fw-main-row')
+			|| outerFlexbox(el)
 			|| el.closest('.fw-container-fluid, .fw-container, .fw-row')
 			|| el.parentElement;
 		if (!host) { return null; }
@@ -35,7 +45,7 @@
 		// over the fill (it sits after the fill in the DOM), hiding video / 3D-gallery backdrops.
 		Array.prototype.forEach.call(host.children, function (ch) {
 			// The Section's own background layers (pattern, image / video container) stay put.
-			if (ch === el || (ch.classList && (ch.classList.contains('pattern-layer') || ch.classList.contains('fs-background-container')))) { return; }
+			if (ch === el || (ch.classList && (ch.classList.contains('pattern-layer') || ch.classList.contains('fs-background-container') || ch.classList.contains('fw-flexbox__link')))) { return; }
 			var cs = getComputedStyle(ch);
 			if (cs.position === 'static') { ch.style.position = 'relative'; }
 			// Keep a z-index the theme already gives the content; only fill in a missing one.
