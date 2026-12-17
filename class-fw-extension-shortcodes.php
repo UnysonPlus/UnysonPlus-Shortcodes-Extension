@@ -779,6 +779,19 @@ class FW_Extension_Shortcodes extends FW_Extension
 		preg_replace_callback( '/'. get_shortcode_regex() .'/s', array( $this, 'enqueue_shortcode_static'), $content );
 	}
 
+	/**
+	 * The element behind a nested container's alias tag (see register_shortcodes()).
+	 *
+	 * Without this the scan stopped at the first nested row, column or flexbox, so the CSS of everything
+	 * inside was enqueued only while the page rendered: after the presets, which are meant to override it.
+	 */
+	private static function container_tag( $tag ) {
+		if ( 'fw_inner_row' === $tag || 'fw_inner_column' === $tag ) {
+			return substr( $tag, 9 );
+		}
+		return in_array( $tag, fw_flexbox_inner_alias_pool(), true ) ? 'flexbox' : $tag;
+	}
+
 	private function enqueue_shortcode_static( $shortcode ) {
 		/**
 		 * Remember the enqueued shortcodes and prevent enqueue static multiple times.
@@ -792,7 +805,7 @@ class FW_Extension_Shortcodes extends FW_Extension
 			return;
 		}
 
-		$tag = $shortcode[2];
+		$tag = self::container_tag( $shortcode[2] );
 
 		if ( ! is_null( $this->get_shortcode( $tag ) ) ) {
 			if (!isset($enqueued_shortcodes[$tag])) {
