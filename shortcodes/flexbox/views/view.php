@@ -654,17 +654,18 @@ if ( $fx_uid !== '' ) {
 		foreach ( $fx_layers as $layer => $infix ) {
 			$slug = $fx_gap_slug( isset( $resp[ $layer ] ) ? $resp[ $layer ] : '' );
 			if ( $slug === '' ) { continue; }
-			$rule = $fx_uid . '{' . $prop . ':var(--gap-' . $slug . ');}';
+			// !important: the Gap preset's own class has it, so without it a Row / Column Gap beside a Gap did nothing.
+			// The fraction widths of the children subtract --fw-parent-gap, so a column gap sets that too.
+			$rule = $fx_uid . '{' . $prop . ':var(--gap-' . $slug . ') !important;}';
+			if ( 'column-gap' === $prop ) { $rule .= $fx_uid . $fx_uid . ' > *{--fw-parent-gap:var(--gap-' . $slug . ');}'; }
 			$css .= function_exists( 'fw_breakpoint_wrap' ) ? fw_breakpoint_wrap( $infix, $rule ) : $rule; // breakpoints.php
 		}
 		return $css;
 	};
-	$w_custom_css .= $fx_axis_gap( 'row-gap', $fx_resp( 'row_gap' ) );
-	$w_custom_css .= $fx_axis_gap( 'column-gap', $fx_resp( 'col_gap' ) );
 
-	// Custom Gap (per-device unit-input): an exact gap the spacing scale does not have. Emitted AFTER the
-	// preset classes and keyed to this box, so it overrides the Gap preset; the per-axis Row / Column Gap
-	// presets above still win on their own axis (they are more specific intent).
+	// Custom Gap (per-device unit-input): an exact gap the spacing scale does not have. Keyed to this box
+	// with !important, so it overrides the Gap preset; the per-axis Row / Column Gap
+	// presets below still win on their own axis (they are more specific intent).
 	$gc_raw = fw_akg( 'gap_custom', $atts, array() );
 	if ( is_array( $gc_raw ) ) {
 		foreach ( $fx_layers as $layer => $infix ) {
@@ -673,10 +674,13 @@ if ( $fx_uid !== '' ) {
 			$v = preg_replace( '/[^0-9.]/', '', (string) $L['value'] );
 			$u = ( isset( $L['unit'] ) && in_array( $L['unit'], array( 'px', 'rem', 'em', '%', 'vw' ), true ) ) ? $L['unit'] : 'px';
 			if ( $v === '' ) { continue; }
-			$rule = $fx_uid . '{gap:' . $v . $u . ';}';
+			$rule = $fx_uid . '{gap:' . $v . $u . ' !important;}' . $fx_uid . $fx_uid . ' > *{--fw-parent-gap:' . $v . $u . ';}';
 			$w_custom_css .= function_exists( 'fw_breakpoint_wrap' ) ? fw_breakpoint_wrap( $infix, $rule ) : $rule; // breakpoints.php
 		}
 	}
+	// Printed after the Custom Gap, so on its own axis the preset wins.
+	$w_custom_css .= $fx_axis_gap( 'row-gap', $fx_resp( 'row_gap' ) );
+	$w_custom_css .= $fx_axis_gap( 'column-gap', $fx_resp( 'col_gap' ) );
 
 	// Grid Column Span / Row Start / Row Span (per-device) — this box's placement inside a Grid parent.
 	// Keyed `.fw-grid > .fx-*` (same specificity as the shared `.fw-grid > .fw-col-N` width spans, printed
