@@ -51,6 +51,12 @@
 .imgbox--design-overlay-offset.imgbox--is-right .imgbox__media { grid-column: 1 / 9; }
 .imgbox--design-overlay-offset.imgbox--is-right .imgbox__body  { grid-column: 5 / 13; text-align: right; }
 
+/* The picture is as tall as the content beside it. With its own ratio that height made it wider than its columns,
+ * over the next box or past the edge of the page. (Phones stack the two, so the ratio stays there.) */
+@media ( min-width: 601px ) {
+	.imgbox--design-overlay-offset .imgbox__media { aspect-ratio: auto; min-width: 0; }
+}
+
 /* Stack on narrow screens: image full-bleed, content overlaps the lower edge. */
 @media ( max-width: 600px ) {
 	.imgbox--design-overlay-offset .imgbox__overlap { grid-template-columns: 1fr; }

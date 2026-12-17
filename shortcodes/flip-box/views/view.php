@@ -88,7 +88,7 @@ if ( ! function_exists( 'sc_fb_render' ) ) {
 		$fx_mode = in_array( $dir, $flip_fx, true ) ? 'flip' : 'reveal';
 		$trigger = sc_get( 'trigger', $atts, 'hover' );
 		if ( ! in_array( $trigger, array( 'hover', 'click', 'both' ), true ) ) { $trigger = 'hover'; }
-		$parallax = sc_get( 'parallax', $atts, 'no' ) === 'yes';
+		$parallax = sc_get( 'parallax_depth', $atts, 'no' ) === 'yes' || sc_get( 'parallax', $atts, 'no' ) === 'yes'; // `parallax`: the option's name before 1.16.72
 		$height  = (int) sc_get( 'height', $atts, 300 );
 		$height  = max( 120, min( 900, $height ) );
 		$rounded = sc_get( 'rounded', $atts, 'rounded' );

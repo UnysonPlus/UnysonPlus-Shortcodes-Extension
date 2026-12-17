@@ -231,7 +231,7 @@ $options = array(
 						),
 						'desc' => __( 'Hover is desktop-friendly; Click is best for touch. "Hover + click" flips on hover and also toggles on click/tap.', 'fw' ),
 					),
-					'parallax' => array(
+					'parallax_depth' => array( // not `parallax`: that key is the Animation Engine's own effect, which overwrote it
 						'type'         => 'switch',
 						'label'        => __( 'Parallax Depth', 'fw' ),
 						'desc'         => __( 'Floats the content forward in 3D so it lifts off the background — a layered depth effect, most visible during the flip.', 'fw' ),

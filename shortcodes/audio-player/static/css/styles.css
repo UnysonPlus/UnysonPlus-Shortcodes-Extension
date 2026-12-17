@@ -94,6 +94,8 @@
 .fw-ap__empty { padding: 1.25rem; border: 1px dashed rgba(0,0,0,.2); border-radius: .5rem; color: #6c757d; text-align: center; }@media (max-width: 560px) {
 
 	.fw-ap__volwrap { display: none; }
+	.fw-ap__controls { gap: .3rem; } /* buttons, line and time fit a 360px phone */
+	.fw-ap__bar { min-width: 40px; }
 }
 @media (prefers-reduced-motion: reduce) {
 

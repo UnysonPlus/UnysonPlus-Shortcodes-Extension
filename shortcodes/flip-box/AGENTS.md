@@ -39,7 +39,7 @@ cover on that face with a dark legibility overlay.
 - **Design**: `design_settings` (popover multi-picker → `skin`; legacy scalar `design`
   fallback), `flip_direction` (popover: `left|right|up|down|diagonal` flips → `--fb-rot`, or
   `fade|zoom|slide-*` reveals → `fw-fb--mode-reveal`), `trigger` (`hover|click|both`),
-  `parallax` (content-depth translateZ), `flip_speed`/`flip_easing` (→ `--fb-speed`/`--fb-ease`),
+  `parallax_depth` (content-depth translateZ), `flip_speed`/`flip_easing` (→ `--fb-speed`/`--fb-ease`),
   `height` (→ `--fb-h`), `rounded` (popover → `--fb-radius`).
 - **Styling**: `front_bg`/`front_image`/`front_color`, `back_bg`/`back_image`/`back_color`
   (colors: custom hex → CSS vars `--fb-front-bg` etc.; images → `--fb-*-image`),
