@@ -24,7 +24,8 @@ function upw_sc_lib_catalog_url() {
 	/** Filters the remote shortcode-library catalog URL, letting a developer point at a local copy. */
 	return apply_filters(
 		'upw_sc_lib_catalog_url',
-		'https://raw.githubusercontent.com/UnysonPlus/UnysonPlus-Library/master/shortcodes/catalog.json'
+		// catalog.json stays for older versions, which cannot tell that an element needs an extension.
+		'https://raw.githubusercontent.com/UnysonPlus/UnysonPlus-Library/master/shortcodes/catalog-2.json'
 	);
 }
 
@@ -64,9 +65,14 @@ function upw_sc_lib_normalize_catalog( $raw ) {
 			'category'    => isset( $it['category'] ) && '' !== $it['category'] ? (string) $it['category'] : __( 'Uncategorized', 'fw' ),
 			'version'     => isset( $it['version'] ) ? (string) $it['version'] : '1.0.0',
 			'min_core'    => isset( $it['min_core'] ) ? (string) $it['min_core'] : '',
-			'requires'    => ( isset( $it['requires'] ) && is_array( $it['requires'] ) ) ? array_map( 'strval', $it['requires'] ) : array(),
+			'requires'    => FW_Shortcodes_Addons::clean_needs( isset( $it['requires'] ) ? $it['requires'] : null ),
+			'tab'         => isset( $it['tab'] ) ? (string) $it['tab'] : '',
+			'bytes'       => isset( $it['bytes'] ) ? (int) $it['bytes'] : 0,
 			'author'      => isset( $it['author'] ) ? (string) $it['author'] : '',
+			'sample'      => isset( $it['sample'] ) ? esc_url_raw( (string) $it['sample'], array( 'https' ) ) : '',
 			'thumb'       => isset( $it['thumb'] ) ? (string) $it['thumb'] : '',
+			'icon'        => isset( $it['icon'] ) ? (string) $it['icon'] : '',
+			'icon_svg'    => isset( $it['icon_svg'] ) && is_string( $it['icon_svg'] ) && strlen( $it['icon_svg'] ) < 8192 && 0 === strpos( $it['icon_svg'], '<svg' ) ? $it['icon_svg'] : '',
 			'payload'     => isset( $it['payload'] ) ? (string) $it['payload'] : '',
 			'sha256'      => isset( $it['sha256'] ) ? strtolower( preg_replace( '/[^a-f0-9]/i', '', (string) $it['sha256'] ) ) : '',
 		);
@@ -88,7 +94,7 @@ function upw_sc_lib_resolve_url( $catalog, $rel ) {
  * Adds `_catalog_ok` = whether the remote (not just the fallback) was reachable.
  */
 function upw_sc_lib_catalog( $force = false ) {
-	$key = 'upw_sc_lib_catalog';
+	$key = 'upw_sc_lib_catalog_2';
 	if ( ! $force ) {
 		$cached = get_transient( $key );
 		if ( is_array( $cached ) ) { return $cached; }
@@ -143,10 +149,28 @@ function upw_sc_lib_installed_slugs() {
 	return $out;
 }
 
-/** A built-in shortcode of the plugin (no marker) under this slug. */
+/** A built-in shortcode under this slug: one of the plugin's own (no marker), or one an active extension still ships. */
 function upw_sc_lib_is_builtin( $slug ) {
-	$dir = upw_sc_lib_install_dir() . '/' . sanitize_key( $slug );
-	return is_file( $dir . '/config.php' ) && ! FW_Shortcodes_Addons::is_addon( $dir );
+	$slug = sanitize_key( $slug );
+	$dir  = upw_sc_lib_install_dir() . '/' . $slug;
+	if ( is_file( $dir . '/config.php' ) ) { return ! FW_Shortcodes_Addons::is_addon( $dir ); }
+	foreach ( fw()->extensions->get_all() as $name => $ext ) {
+		if ( 'shortcodes' !== $name && is_file( $ext->get_path( '/shortcodes/' . $slug . '/config.php' ) ) ) { return true; }
+	}
+	return false;
+}
+
+/** What stops an element from working here, in words: its extension is off, missing or too old. '' when nothing does. */
+function upw_sc_lib_blocked( $entry ) {
+	$unmet = FW_Shortcodes_Addons::unmet( $entry['requires'] );
+	if ( ! $unmet ) { return ''; }
+	list( $name, $min, $have ) = $unmet;
+	$title = fw()->extensions->manager->get_extension_title( $name );
+	return '' === $have
+		/* translators: %s: extension name */
+		? sprintf( __( 'This element needs the %s extension. Turn it on under Unyson+ › Extensions first.', 'fw' ), $title )
+		/* translators: 1: extension name, 2: version needed, 3: version on this site */
+		: sprintf( __( 'This element needs %1$s %2$s or newer; this site has %3$s. Update it first.', 'fw' ), $title, $min, $have );
 }
 
 /**
@@ -186,6 +210,7 @@ function upw_sc_lib_items() {
 	$installed  = upw_sc_lib_installed_slugs();
 	$items      = array();
 	foreach ( $catalog['shortcodes'] as $slug => $it ) {
+		if ( upw_sc_lib_is_builtin( $slug ) ) { continue; } // still part of an extension here: nothing to download
 		$state             = 'available';
 		$installed_version = '';
 		if ( in_array( $slug, $installed, true ) ) {
@@ -205,7 +230,11 @@ function upw_sc_lib_items() {
 		$it['state']             = $state;
 		$it['installed_version'] = $installed_version;
 		$it['thumb_url']         = upw_sc_lib_resolve_url( $catalog, $it['thumb'] );
-		unset( $it['payload'], $it['sha256'] ); // not needed client-side
+		// Only ever used as an <img> source, where an SVG cannot run anything.
+		$it['icon_url']          = '' !== $it['icon_svg'] ? 'data:image/svg+xml;base64,' . base64_encode( $it['icon_svg'] ) : upw_sc_lib_resolve_url( $catalog, $it['icon'] );
+		$it['blocked']           = upw_sc_lib_blocked( $it );
+		$it['size']              = $it['bytes'] > 1048576 ? size_format( $it['bytes'], 1 ) : '';
+		unset( $it['payload'], $it['sha256'], $it['icon'], $it['icon_svg'], $it['bytes'], $it['requires'] ); // not needed client-side
 		$items[] = $it;
 	}
 	usort( $items, function ( $a, $b ) { return strcasecmp( $a['title'], $b['title'] ); } );
@@ -243,6 +272,14 @@ function upw_sc_lib_install( $slug ) {
 		return new WP_Error( 'not_writable', __( 'The plugin folder cannot be written to, so the shortcode cannot be installed.', 'fw' ) );
 	}
 	$entry = $catalog['shortcodes'][ $slug ];
+
+	// The elements it is built on come first (Passes on a Strap moves by the Hanging Badge's script).
+	foreach ( $entry['requires']['shortcodes'] as $first ) {
+		if ( $first === $slug || is_file( upw_sc_lib_install_dir() . '/' . $first . '/config.php' ) || upw_sc_lib_is_builtin( $first ) ) { continue; }
+		$r = upw_sc_lib_install( $first );
+		if ( is_wp_error( $r ) ) { return $r; }
+	}
+
 	$url   = upw_sc_lib_resolve_url( $catalog, $entry['payload'] );
 	if ( '' === $url ) { return new WP_Error( 'no_payload', __( 'No download available for this shortcode.', 'fw' ) ); }
 
@@ -315,6 +352,12 @@ function upw_sc_lib_uninstall( $slug ) {
 	if ( ! is_file( $dir . '/.upw-version' ) ) {
 		return new WP_Error( 'builtin', __( 'This element is built into Unyson+, so it cannot be deleted.', 'fw' ) );
 	}
+	foreach ( upw_sc_lib_installed_slugs() as $other ) {
+		if ( $other !== $slug && isset( $catalog['shortcodes'][ $other ] ) && in_array( $slug, $catalog['shortcodes'][ $other ]['requires']['shortcodes'], true ) ) {
+			/* translators: %s: element name */
+			return new WP_Error( 'needed', sprintf( __( '%s is built on this element. Delete that one first.', 'fw' ), $catalog['shortcodes'][ $other ]['title'] ) );
+		}
+	}
 	// Safety: never delete outside the install dir.
 	$real_base = wp_normalize_path( realpath( upw_sc_lib_install_dir() ) );
 	$real_dir  = wp_normalize_path( realpath( $dir ) );
@@ -327,6 +370,28 @@ function upw_sc_lib_uninstall( $slug ) {
 	if ( is_dir( $dir ) ) { return new WP_Error( 'delete', __( 'Could not remove the shortcode folder.', 'fw' ) ); }
 	FW_Shortcodes_Addons::forget( $slug );
 	return true;
+}
+
+/**
+ * The elements in a list of shortcode tags that this site does not have and the Library does.
+ * Extensions that are off do not count against them: whoever asks (an import) may be turning them on.
+ *
+ * @param string[] $tags
+ * @return array slug => array( title, size )
+ */
+function upw_sc_lib_missing( $tags ) {
+	$out     = array();
+	$sc      = fw_ext( 'shortcodes' );
+	$catalog = null;
+	foreach ( array_unique( $tags ) as $tag ) {
+		$slug = str_replace( '_', '-', sanitize_key( $tag ) );
+		if ( '' === $slug || $sc->get_shortcode( str_replace( '-', '_', $slug ) ) || is_file( upw_sc_lib_install_dir() . '/' . $slug . '/config.php' ) ) { continue; }
+		$catalog = null === $catalog ? upw_sc_lib_catalog() : $catalog;
+		if ( isset( $catalog['shortcodes'][ $slug ] ) && ! upw_sc_lib_is_builtin( $slug ) ) {
+			$out[ $slug ] = array( 'title' => $catalog['shortcodes'][ $slug ]['title'], 'size' => size_format( $catalog['shortcodes'][ $slug ]['bytes'] ) );
+		}
+	}
+	return $out;
 }
 
 /* -------------------------------------------------------------------------- *
@@ -451,7 +516,9 @@ function upw_sc_lib_ajax_manage() {
 
 	if ( 'install' === $action || 'update' === $action ) {
 		// An update re-installs: the installer replaces the folder and re-stamps the new version.
-		$r = upw_sc_lib_install( $slug );
+		$catalog = upw_sc_lib_catalog();
+		$blocked = isset( $catalog['shortcodes'][ $slug ] ) ? upw_sc_lib_blocked( $catalog['shortcodes'][ $slug ] ) : '';
+		$r       = '' !== $blocked ? new WP_Error( 'blocked', $blocked ) : upw_sc_lib_install( $slug );
 	} elseif ( 'uninstall' === $action ) {
 		$used = ( ! empty( $_POST['only_unused'] ) && function_exists( 'upw_sc_picker_used_tags_site' ) ) ? upw_sc_picker_used_tags_site() : array();
 		$r    = isset( $used[ str_replace( '-', '_', $slug ) ] )

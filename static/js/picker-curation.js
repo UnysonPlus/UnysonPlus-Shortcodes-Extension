@@ -21,6 +21,11 @@
  * element can be inserted straight into the page (the Insert button, or a
  * double-click on its card).
  *
+ * Every card shows its element's icon. The detail panel plays a moving preview of the elements that have one, and
+ * lists their ready-made versions: the curated effects of the Animation Engine
+ * (window.upwEffectsLibrary / window.upwEffects), each with its own "Add to page". That replaces the Library's
+ * former Effects tab, which window.upwShortcodesHasEffects turns off.
+ *
  * Nothing is un-registered, so existing content keeps rendering; curation only
  * trims which tiles the "add element" grid shows.
  */
@@ -28,6 +33,7 @@
 	'use strict';
 
 	if ( ! cfg ) { return; }
+	window.upwShortcodesHasEffects = true; // read by the Animation Engine when the builder starts
 
 	var l10n    = cfg.l10n || {};
 	var hidden  = ( cfg.hidden || [] ).slice();   // live: tags whose tiles are hidden now
@@ -101,6 +107,47 @@
 	}
 	function isActive( tag ) { return hidden.indexOf( tag ) === -1; }
 
+	/* ---------------------------------------------------------------------- *
+	 * Moving previews and ready-made versions.
+	 * ---------------------------------------------------------------------- */
+
+	var calm = window.matchMedia && window.matchMedia( '(prefers-reduced-motion: reduce)' ).matches;
+
+	/** { tag: [ effects ] }: an effect belongs to the element that makes it, not to the headings and texts around it. */
+	function versionsByTag() {
+		var map = {};
+		$.each( ( window.upwEffects && window.upwEffectsLibrary && window.upwEffectsLibrary.effects ) || [], function ( i, fx ) {
+			var tags = [];
+			( function walk( n ) {
+				if ( ! n ) { return; }
+				if ( n.type === 'simple' ) { tags.push( n.shortcode ); }
+				$.each( n._items || [], function ( k, c ) { walk( c ); } );
+			} )( fx.items );
+			var tag = $.grep( tags, function ( x ) { return x !== 'special_heading' && x !== 'text_block'; } )[ 0 ] || tags[ 0 ];
+			if ( tag ) { ( map[ tag ] = map[ tag ] || [] ).push( fx ); }
+		} );
+		return map;
+	}
+	var versions = {};        // filled when the modal opens
+
+	/** The clip an element shows: its first ready-made version's, else the one named for it on the server. */
+	function previewOf( item ) {
+		var fx = ( versions[ item.tag ] || [] )[ 0 ], pv = ( cfg.previews || {} )[ item.tag ];
+		if ( fx && fx.preview ) { return { video: fx.preview, poster: fx.poster || '' }; }
+		return pv && pv.video ? pv : null;
+	}
+
+	function videoHtml( pv, cls ) {
+		return '<video class="' + cls + '" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"' + ( pv.poster ? ' poster="' + escapeHtml( pv.poster ) + '"' : '' ) + ' src="' + escapeHtml( pv.video ) + '"></video>';
+	}
+	function playIn( el ) {
+		var v = $( el ).find( 'video' )[ 0 ];
+		if ( ! v || calm ) { return; }
+		v.muted = true; // the attribute alone does not count on a video made by script
+		var p = v.play();
+		if ( p && p.catch ) { p.catch( function () {} ); }
+	}
+
 	/** A jQuery promise that rejects with a message when the server reports a failure. */
 	function post( url, data ) {
 		return $.post( url, data ).then( function ( res ) {
@@ -139,8 +186,17 @@
 		return $icon.length ? ( $icon.prop( 'outerHTML' ) || '' ) : '<i class="dashicons dashicons-screenoptions"></i>';
 	}
 
-	function catalogIcon( item ) {
-		return item.thumb_url ? ( '<img src="' + escapeHtml( item.thumb_url ) + '" alt="" />' ) : '<i class="dashicons dashicons-admin-plugins"></i>';
+	// The download sign (the element icons' 16px grid and grey): the corner mark of an element that is not on this site
+	// yet, and its icon when the Library catalog carries none.
+	var DOWNLOAD_ICON = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="#b3b3b3" shape-rendering="crispEdges" aria-hidden="true"><path d="M7 1h2v5h3v1h-1v1h-1v1H9v1H7V9H6V8H5V7H4V6h3zM1 11h2v2h10v-2h2v4H1z"/></svg>';
+
+	/** The drawing the Library catalog carries for an element that is not on this site yet ('' in an older catalog). */
+	function ownIcon( item ) {
+		var url = item.source && item.source.icon_url;
+		return /^data:image\/svg/.test( url || '' ) ? url : '';
+	}
+	function downloadIconFor( item ) {
+		return ownIcon( item ) ? '<img src="' + escapeHtml( ownIcon( item ) ) + '" alt="" />' : DOWNLOAD_ICON;
 	}
 
 	/* ---------------------------------------------------------------------- *
@@ -156,6 +212,7 @@
 	var checked  = {};        // key -> item ticked for a bulk action
 	var current  = null;      // the item in the detail panel
 	var busy     = false;
+	var query    = '';        // the search text in use
 	var host     = null;      // { $pane, library, query } when we are a tab of the Library window
 
 	function closeModal() {
@@ -179,7 +236,7 @@
 	function isOn( item ) { return item.kind === 'element' ? isActive( item.tag ) : !! item.source.downloaded; }
 	function tagsOf( list ) { return $.map( list, function ( it ) { return it.tag; } ); }
 	function checkedItems() { return $.map( checked, function ( it ) { return it; } ); }
-	function canRemove( item ) { return item.kind === 'element' && ! item.used && isOn( item ); }
+	function canRemove( item ) { return item.kind === 'element' && ! item.used && ! item.base && isOn( item ); }
 	function canDelete( item ) { return item.kind === 'element' && ! item.used && !! item.slug && !! lib.ajaxUrl; }
 
 	/* ----- actions (the detail panel and the bulk bar share these) ----- */
@@ -203,13 +260,13 @@
 
 	/** Download the given catalog items one after another; resolves with the ones that failed. */
 	function downloadAll( list ) {
-		var failed = [], done = $.Deferred(), i = 0;
+		var failed = [], why = '', done = $.Deferred(), i = 0;
 		function next() {
-			if ( i >= list.length ) { done.resolve( failed ); return; }
+			if ( i >= list.length ) { done.resolve( failed, why ); return; }
 			var item = list[ i++ ];
 			message( t( 'downloading', 'Downloading…' ) + ' ' + nameOf( item ) );
 			post( lib.ajaxUrl, { action: 'upw_sc_lib_manage', nonce: lib.nonce, sc_action: 'install', slug: item.slug } )
-				.fail( function () { failed.push( item ); } )
+				.fail( function ( text ) { failed.push( item ); why = typeof text === 'string' && text ? text : why; } )
 				.always( next );
 		}
 		next();
@@ -223,9 +280,9 @@
 		var catalog = $.grep( list, function ( it ) { return it.kind !== 'element'; } );
 		setBusy( true, t( 'activating', 'Activating…' ) );
 
-		downloadAll( catalog ).done( function ( failed ) {
+		downloadAll( catalog ).done( function ( failed, why ) {
 			var ok      = $.grep( list, function ( it ) { return failed.indexOf( it ) === -1; } );
-			var trouble = failed.length ? tn( 'downloadFailed', 'Could not download: %s', $.map( failed, nameOf ).join( ', ' ) ) : '';
+			var trouble = failed.length ? tn( 'downloadFailed', 'Could not download: %s', $.map( failed, nameOf ).join( ', ' ) ) + ( why ? '. ' + why : '' ) : '';
 			if ( ! ok.length ) { setBusy( false ); message( trouble, true ); return; }
 
 			message( t( 'activating', 'Activating…' ) );
@@ -236,7 +293,7 @@
 				checked = {};
 				setBusy( false );
 				var text = [ tn( 'activatedN', 'Elements activated: %d', ok.length ) + '.' ];
-				if ( trouble ) { text.push( trouble + '.' ); }
+				if ( trouble ) { text.push( trouble.replace( /\.?$/, '.' ) ); }
 				if ( fetched ) { text.push( t( 'reloadToFinish', 'Save your page, then reload to finish adding the downloaded elements.' ) ); }
 				message( text.join( ' ' ), !! trouble, fetched );
 			} ).fail( fail );
@@ -255,7 +312,7 @@
 		} ).fail( fail );
 	}
 
-	/** Erase a downloaded element's files; its card goes back to Download more. */
+	/** Erase a downloaded element's files; its card goes back to the ones to download. */
 	function deleteItem( item ) {
 		if ( busy || ! canDelete( item ) ) { return; }
 		var name = nameOf( item );
@@ -321,7 +378,7 @@
 				.text( state === 'all' ? t( 'deselectAll', 'Deselect all' ) : t( 'selectAll', 'Select all' ) );
 		} );
 
-		if ( current ) { renderAction( current, $detail.find( '.upw-scl-d-act' ) ); }
+		if ( current ) { renderAction( current, $detail.find( '.upw-scl-d-act' ) ); $detail.find( '.upw-scl-v-add' ).prop( 'disabled', busy ); }
 	}
 
 	/** The tickable cards in an area that the search has not filtered out. */
@@ -370,9 +427,10 @@
 		if ( isOn( item ) ) {
 			// Used anywhere on the site: always in the picker and cannot be removed,
 			// so an element the site already uses can never go missing.
-			state( item.used ? t( 'inUse', 'In use on your site' ) : t( 'activated', 'Activated' ) );
+			state( item.base ? t( 'always', 'Always in your element list' ) : item.used ? t( 'inUse', 'In use on your site' ) : t( 'activated', 'Activated' ) );
 		} else {
-			button( item.kind === 'element' ? t( 'activate', 'Activate' ) : t( 'download', 'Download' ), '', function () { activateItems( [ item ] ); } );
+			button( item.kind === 'element' ? t( 'activate', 'Activate' ) : t( 'download', 'Download' ) + ( item.size ? ' (' + item.size + ')' : '' ), '', function () { activateItems( [ item ] ); } );
+			if ( item.blocked ) { $act.append( '<p class="upw-scl-d-hint">' + escapeHtml( item.blocked ) + '</p>' ).find( 'button' ).prop( 'disabled', true ); }
 		}
 		if ( canInsert( item ) ) {
 			button( t( 'insert', 'Insert into page' ), 'upw-scl-btn--ghost', function () { insertItem( item ); } );
@@ -388,59 +446,117 @@
 		}
 	}
 
-	// The element's live demo page on demos.unysonplus.com, when it has one.
+	// Where the element can be seen working: a live sample site (a full address), or its page on demos.unysonplus.com.
 	function demoUrlFor( item ) {
 		var map = cfg.demos || {};
 		var key = item.tag || String( item.slug || '' ).replace( /-/g, '_' );
-		return map[ key ] ? 'https://demos.unysonplus.com/' + map[ key ] + '/' : '';
+		if ( ! map[ key ] ) { return ''; }
+		return /^https?:\/\//.test( map[ key ] ) ? map[ key ] : 'https://demos.unysonplus.com/' + map[ key ] + '/';
 	}
 
-	function renderDetail( item ) {
-		var iconHtml  = item.kind === 'element' ? iconHtmlFor( item ) : catalogIcon( item );
-		var pill      = item.kind === 'element' ? ( item.tab || '' ) : t( 'availableToInstall', 'Download more' );
-		var pillClass = item.kind === 'element' ? '' : ' upw-scl-d-pill--dl';
+	/** The ready-made versions: a list where the chosen one opens, with its checks and its buttons. */
+	function renderVersions( item, chosen ) {
+		var list = versions[ item.tag ] || [];
+		if ( ! list.length || ! host || ! host.builder ) { return; }
+		var T = window.upwEffectsLibrary.l10n || {};
+		var $box = $( '<div class="upw-scl-v"><h4>' + escapeHtml( list.length === 1 ? t( 'oneVersion', 'Ready-made version' ) : t( 'versions', 'Ready-made versions' ) ) + '</h4></div>' ).appendTo( $detail );
+
+		function choose( id, play ) {
+			$box.find( '.upw-scl-v-item' ).each( function () {
+				var on = $( this ).data( 'id' ) === id;
+				$( this ).toggleClass( 'is-open', on ).find( '.upw-scl-v-more' ).prop( 'hidden', ! on );
+				$( this ).find( '.upw-scl-v-name' ).attr( 'aria-expanded', on ? 'true' : 'false' );
+			} );
+			var fx = $.grep( list, function ( x ) { return x.id === id; } )[ 0 ];
+			if ( fx && fx.preview ) {
+				var $media = $detail.find( '.upw-scl-d-media' ).html( videoHtml( { video: fx.preview, poster: fx.poster }, 'upw-scl-d-video' ) );
+				if ( play ) { playIn( $media ); }
+			}
+		}
+
+		$.each( list, function ( i, fx ) {
+			var weight = fx.weight || 'light', ready = window.upwEffects.available( host.builder, fx.id );
+			var $it = $(
+				'<div class="upw-scl-v-item">' +
+					'<button type="button" class="upw-scl-v-name">' + ( fx.poster ? '<img src="' + escapeHtml( fx.poster ) + '" alt="">' : '' ) + '<span>' + escapeHtml( fx.title ) + '</span></button>' +
+					'<div class="upw-scl-v-more" hidden><p>' + escapeHtml( fx.desc ) + '</p>' +
+						'<dl><dt>' + escapeHtml( T.phone ) + '</dt><dd>' + escapeHtml( fx.phone ) + '</dd><dt>' + escapeHtml( T.reduced ) + '</dt><dd>' + escapeHtml( fx.reduced ) + '</dd><dt>' + escapeHtml( T.weight ) + '</dt><dd>' + escapeHtml( T[ weight ] || weight ) + '</dd></dl>' +
+						( fx.needs && T[ fx.needs ] ? '<p class="upw-scl-v-needs">' + escapeHtml( T[ fx.needs ] ) + '</p>' : '' ) +
+						'<div class="upw-scl-v-act"></div></div>' +
+				'</div>'
+			).data( 'id', fx.id ).appendTo( $box );
+			var $act = $it.find( '.upw-scl-v-act' );
+			if ( ready ) {
+				$( '<button type="button" class="upw-scl-btn upw-scl-v-add"></button>' ).text( T.add || 'Add to page' ).attr( 'aria-label', ( T.add || 'Add to page' ) + ': ' + fx.title ).prop( 'disabled', busy ).on( 'click', function () {
+					if ( window.upwEffects.add( host.builder, fx.id ) ) { message( fx.title + ': ' + T.added + '.' ); }
+				} ).appendTo( $act );
+			} else {
+				$act.append( '<span class="upw-scl-d-hint">' + escapeHtml( item.kind === 'element' ? T.missing : t( 'versionDownload', 'Download the element first, then add this version.' ) ) + '</span>' );
+			}
+			if ( fx.demo ) { $act.append( '<a target="_blank" rel="noopener" href="' + escapeHtml( fx.demo ) + '">' + escapeHtml( T.demo ) + '</a>' ); }
+			if ( fx.docs ) { $act.append( '<a target="_blank" rel="noopener" href="' + escapeHtml( fx.docs ) + '">' + escapeHtml( T.docs ) + '</a>' ); }
+			$it.find( '.upw-scl-v-name' ).on( 'click', function () { choose( fx.id, true ); } );
+		} );
+		choose( chosen || list[ 0 ].id, true );
+	}
+
+	function renderDetail( item, version ) {
+		var iconHtml  = item.kind === 'element' ? iconHtmlFor( item ) : downloadIconFor( item );
+		var pill      = item.tab || '';
+		var preview   = previewOf( item );
 
 		var $d = $(
+			( preview ? '<div class="upw-scl-d-media">' + videoHtml( preview, 'upw-scl-d-video' ) + '</div>' : '' ) +
 			'<div class="upw-scl-d-head">' +
 				'<span class="upw-scl-d-icon">' + iconHtml + '</span>' +
 				'<div><h3 class="upw-scl-d-title">' + escapeHtml( item.title || item.tag || item.slug ) + '</h3>' +
-					( pill ? '<span class="upw-scl-d-pill' + pillClass + '">' + escapeHtml( pill ) + '</span>' : '' ) +
+					( pill ? '<span class="upw-scl-d-pill">' + escapeHtml( pill ) + '</span> ' : '' ) +
+					( item.kind === 'element' || isOn( item ) ? '' : '<span class="upw-scl-d-pill upw-scl-d-pill--dl">' + escapeHtml( t( 'toDownload', 'To download' ) ) + '</span>' ) +
 				'</div>' +
 			'</div>' +
 			( item.description ? '<p class="upw-scl-d-desc">' + escapeHtml( item.description ) + '</p>' : '' ) +
 			'<div class="upw-scl-d-act"></div>' +
-			( demoUrlFor( item ) ? '<a class="upw-scl-d-demo" href="' + escapeHtml( demoUrlFor( item ) ) + '" target="_blank" rel="noopener">' + escapeHtml( t( 'viewDemo', 'See it in action on the demo site' ) ) + ' <span aria-hidden="true">&#8599;</span></a>' : '' )
+			( demoUrlFor( item ) ? '<a class="upw-scl-d-demo" href="' + escapeHtml( demoUrlFor( item ) ) + '" target="_blank" rel="noopener">' + escapeHtml( demoUrlFor( item ).indexOf( 'https://demos.unysonplus.com/' ) === 0 ? t( 'viewDemo', 'See it in action on the demo site' ) : t( 'viewSample', 'See it in action on a sample site' ) ) + ' <span aria-hidden="true">&#8599;</span></a>' : '' )
 		);
 		$detail.empty().append( $d );
 		renderAction( item, $detail.find( '.upw-scl-d-act' ) );
+		renderVersions( item, version );
+		playIn( $detail.find( '.upw-scl-d-media' ) );
+		$detail.scrollTop( 0 );
 	}
 
-	function selectItem( item, $card ) {
+	function selectItem( item, $card, version ) {
 		current = item;
 		$detail.closest( '.upw-scl-modal' ).find( '.upw-scl-card' ).removeClass( 'is-selected' );
 		if ( $card ) { $card.addClass( 'is-selected' ); }
-		renderDetail( item );
+		renderDetail( item, version );
 	}
 
 	/* ----- the browse grid ----- */
 
 	function card( item ) {
-		var icon = item.kind === 'element' ? iconHtmlFor( item ) : catalogIcon( item );
+		var icon = item.kind === 'element' ? iconHtmlFor( item ) : downloadIconFor( item );
 		var name = nameOf( item );
+		var made = versions[ item.tag ] || [];
 		var $card = $(
 			'<div class="upw-scl-card' + ( item.kind === 'element' ? '' : ' is-download' ) + '">' +
 				'<button type="button" class="upw-scl-card__main">' +
 					'<span class="upw-scl-card__icon">' + icon + '</span>' +
-					'<span class="upw-scl-card__title">' + escapeHtml( name ) + '</span>' +
+					( ownIcon( item ) ? '<span class="upw-scl-card__dl">' + DOWNLOAD_ICON + '</span>' : '' ) +
+					'<span class="upw-scl-card__title">' + escapeHtml( name ) + ( item.kind === 'element' ? '' : '<span class="screen-reader-text"> (' + escapeHtml( t( 'toDownload', 'To download' ) ) + ')</span>' ) + '</span>' +
 				'</button>' +
-				( item.used ? '' : '<label class="upw-scl-card__check"><input type="checkbox" aria-label="' + escapeHtml( tn( 'selectOne', 'Select %s', name ) ) + '" /></label>' ) +
-				'<span class="upw-scl-card__badge"><i class="dashicons ' + ( item.kind === 'element' ? 'dashicons-yes-alt' : 'dashicons-download' ) + '"></i></span>' +
+				( item.used || item.base ? '' : '<label class="upw-scl-card__check"><input type="checkbox" aria-label="' + escapeHtml( tn( 'selectOne', 'Select %s', name ) ) + '" /></label>' ) +
+				'<span class="upw-scl-card__badge"><i class="dashicons dashicons-yes-alt"></i></span>' +
 			'</div>'
 		);
 		$card.data( 'upwItem', item );
-		$card.attr( 'data-search', ( ( item.title || '' ) + ' ' + ( item.description || '' ) + ' ' + ( item.tag || item.slug || '' ) ).toLowerCase() );
+		$card.attr( 'data-search', ( ( item.title || '' ) + ' ' + ( item.description || '' ) + ' ' + ( item.tag || item.slug || '' ) + ' ' + $.map( made, function ( fx ) { return fx.title + ' ' + fx.desc; } ).join( ' ' ) ).toLowerCase() );
 		$card.find( '.upw-scl-card__main' )
-			.on( 'click', function () { selectItem( item, $card ); } )
+			.on( 'click', function () {
+				selectItem( item, $card, versionFor( item, query ) );
+				// On a small screen the panel sits above the cards: bring it into view, or the click seems to do nothing.
+				if ( $detail.parent().css( 'flex-direction' ) === 'column' ) { $detail[ 0 ].scrollIntoView( { block: 'start' } ); }
+			} )
 			.on( 'dblclick', function () { insertItem( item ); } );
 		$card.find( 'input' ).on( 'change', function () {
 			if ( this.checked ) { checked[ keyOf( item ) ] = item; } else { delete checked[ keyOf( item ) ]; }
@@ -449,6 +565,12 @@
 		items.push( item );
 		cardByKey[ keyOf( item ) ] = $card;
 		return $card;
+	}
+
+	/** The ready-made version a search text names, so a search for "galaxy" opens on it. */
+	function versionFor( item, q ) {
+		var hit = q ? $.grep( versions[ item.tag ] || [], function ( fx ) { return ( fx.title + ' ' + fx.desc ).toLowerCase().indexOf( q ) !== -1; } )[ 0 ] : null;
+		return hit ? hit.id : '';
 	}
 
 	function tabBlock( title, $cards ) {
@@ -466,6 +588,7 @@
 
 	function openModal() {
 		if ( $overlay ) { return; }
+		versions = versionsByTag();
 
 		// The Library window brings its own title, close button, intro line and search box.
 		var head = host ? '' :
@@ -503,32 +626,42 @@
 		var $body = $modal.find( '.upw-scl-body' );
 		var firstItem = null, $firstCard = null;
 
-		// Installed non-essential elements, grouped by their picker tab (server order).
-		if ( entries.length ) {
+		// The non-essential elements, grouped by their picker tab (server order): the ones on this site, then
+		// in the same group the ones that can be downloaded.
+		var catalog = $.map( $.grep( lib.items || [], function ( it ) { return it.state === 'available'; } ), function ( it ) {
+			return { kind: 'catalog', source: it, slug: it.slug, tag: String( it.slug || '' ).replace( /-/g, '_' ), title: it.title, description: it.description, tab: it.tab || it.category || 'Other', state: it.state, blocked: it.blocked || '', size: it.size || '' };
+		} );
+		if ( entries.length || catalog.length ) {
 			var order = [], byTab = {};
-			$.each( entries, function ( i, en ) {
-				var item = { kind: 'element', tag: en.tag, title: en.title, tab: en.tab, description: en.description, icon: en.icon, group: !!en.group, used: !!en.used, slug: en.slug || '' };
+			// An essential element (Special Heading, Image Box) has no card of its own, but its ready-made versions
+			// need one: it joins the group of the other moving elements, with nothing to activate.
+			var known = {}, extra = [], visual = '';
+			$.each( entries.concat( catalog ), function ( i, en ) { known[ en.tag ] = true; if ( ! visual && versions[ en.tag ] ) { visual = en.tab; } } );
+			$.each( host && host.builder ? versions : {}, function ( tag, list ) {
+				var $tile = known[ tag ] ? $() : tileFor( tag );
+				if ( $tile.length ) { extra.push( { tag: tag, title: $.trim( $tile.find( 'p' ).first().text() ) || tag, tab: visual || 'Other', description: '', base: true } ); }
+			} );
+			$.each( entries.concat( extra ), function ( i, en ) {
+				var item = { kind: 'element', tag: en.tag, title: en.title, tab: en.tab, description: en.description, icon: en.icon, group: !!en.group, used: !!en.used, base: !!en.base, slug: en.slug || '' };
 				var tab  = en.tab || 'Other';
 				if ( ! byTab[ tab ] ) { byTab[ tab ] = []; order.push( tab ); }
 				var $c = card( item );
 				byTab[ tab ].push( $c );
 				if ( ! firstItem ) { firstItem = item; $firstCard = $c; }
 			} );
+			$.each( catalog, function ( i, item ) {
+				if ( ! byTab[ item.tab ] ) {
+					byTab[ item.tab ] = [];
+					// A new group goes before the last one, the older way of doing things.
+					order.splice( entries.length && entries[ entries.length - 1 ].group ? order.length - 1 : order.length, 0, item.tab );
+				}
+				var $c = card( item );
+				byTab[ item.tab ].push( $c );
+				if ( ! firstItem ) { firstItem = item; $firstCard = $c; }
+			} );
 			$.each( order, function ( i, tab ) { $body.append( tabBlock( tab, byTab[ tab ] ) ); } );
 		} else {
 			$body.append( '<p class="upw-scl-empty">' + escapeHtml( t( 'noneToManage', 'Every element is already in the picker.' ) ) + '</p>' );
-		}
-
-		// Downloadable catalog items that are not installed yet.
-		var catalog = $.grep( lib.items || [], function ( it ) { return it.state === 'available'; } );
-		if ( catalog.length ) {
-			var $dl = $.map( catalog, function ( it ) {
-				var item = { kind: 'catalog', source: it, slug: it.slug, tag: String( it.slug || '' ).replace( /-/g, '_' ), title: it.title, description: it.description, thumb_url: it.thumb_url, state: it.state };
-				var $c = card( item );
-				if ( ! firstItem ) { firstItem = item; $firstCard = $c; }
-				return $c;
-			} );
-			$body.append( tabBlock( t( 'availableToInstall', 'Download more' ), $dl ) );
 		}
 
 		// Start with the first element shown in the detail panel.
@@ -556,8 +689,9 @@
 		if ( host && host.query ) { filter( host.query ); }
 	}
 
-	/** Show only the cards whose name, tag or description holds the text. */
+	/** Show only the cards whose name, tag, description or ready-made versions hold the text. */
 	function filter( q ) {
+		query = q;
 		if ( ! $modal ) { return; }
 		var any = false;
 		$modal.find( '.upw-scl-tab' ).each( function () {
@@ -571,12 +705,15 @@
 		} );
 		$modal.find( '.upw-scl-none' ).remove();
 		if ( ! any && q ) { $( '<p class="upw-scl-empty upw-scl-none"></p>' ).text( t( 'noMatch', 'No elements match.' ) ).appendTo( $modal.find( '.upw-scl-body' ) ); }
+		// Open the first match, on the version the text names.
+		var $hit = q ? $modal.find( '.upw-scl-card' ).filter( function () { return this.style.display !== 'none' && versionFor( $( this ).data( 'upwItem' ), q ); } ).first() : $();
+		if ( $hit.length ) { selectItem( $hit.data( 'upwItem' ), $hit, versionFor( $hit.data( 'upwItem' ), q ) ); }
 		refresh();
 	}
 
 	/** Become the Shortcodes tab of the builder's Library window. */
 	function addTab( data ) {
-		var mine = { $pane: null, library: null, query: '' };
+		var mine = { $pane: null, library: null, query: '', builder: data.builder };
 		mine.library = window.upwLibrary.add( data, {
 			id: 'shortcodes',
 			label: t( 'tab', 'Shortcodes' ),

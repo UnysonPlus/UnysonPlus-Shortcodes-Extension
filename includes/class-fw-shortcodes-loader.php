@@ -239,7 +239,18 @@ class _FW_Shortcodes_Loader
 				continue;
 			}
 
+			$is_addon = 'shortcodes' === $ext_name && FW_Shortcodes_Addons::is_addon($shortcode_path);
+
+			// An add-on that belongs to an extension waits while that extension is off.
+			if ($is_addon && !FW_Shortcodes_Addons::ready($shortcode_path)) {
+				continue;
+			}
+
 			if (isset(self::$shortcodes[$shortcode_tag])) {
+				// An extension's leftover copy of an element that has moved to the Library: the add-on won.
+				if (FW_Shortcodes_Addons::is_addon(self::$shortcodes[$shortcode_tag]->get_declared_path())) {
+					continue;
+				}
 				trigger_error(
 					sprintf(
 						__('Shortcode "%s" from %s was already defined at %s', 'fw'),

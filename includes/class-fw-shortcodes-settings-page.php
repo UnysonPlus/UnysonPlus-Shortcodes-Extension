@@ -1178,7 +1178,7 @@ class FW_Ext_Shortcodes_Settings_Page {
 		?>
 		<div class="upw-scl">
 			<p class="description" style="margin:.2em 0 1em">
-				<?php esc_html_e( 'Browse optional shortcodes and install the ones you want. Each installs into your theme and appears in the Page Builder — the base plugin stays lean because you only add what you need.', 'fw' ); ?>
+				<?php esc_html_e( 'Browse optional shortcodes and install the ones you want. Each one then appears in the Page Builder. The base plugin stays lean because you only add what you need.', 'fw' ); ?>
 			</p>
 			<div class="upw-scl__toolbar">
 				<input type="search" id="upw-scl-search" class="upw-scl__search" placeholder="<?php esc_attr_e( 'Search shortcodes…', 'fw' ); ?>" />

@@ -213,7 +213,7 @@
 		} );
 		if ( updateHash !== false ) {
 			if ( window.history && window.history.replaceState ) {
-				window.history.replaceState( null, '', name === 'designs' ? '#designs' : '#' );
+				window.history.replaceState( null, '', name === 'shortcodes' ? '#' : '#' + name );
 			}
 		}
 	}
@@ -406,6 +406,10 @@
 			designDelete( $( this ) );
 		} );
 
+		// Deep-link: open the Library or the Theme overrides tab.
+		if ( /^#(library|theme-overrides)$/.test( window.location.hash ) && $( '.fw-sc-panel[data-panel="' + window.location.hash.slice( 1 ) + '"]' ).length ) {
+			activateTab( window.location.hash.slice( 1 ), false );
+		}
 		// Deep-link: open the Design packs tab when the URL points at it.
 		if ( /^#(designs|fw-sc-dgroup-)/.test( window.location.hash ) ) {
 			activateTab( 'designs', false );

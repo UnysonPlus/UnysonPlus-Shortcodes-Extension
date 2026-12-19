@@ -502,9 +502,9 @@ add_action( 'admin_head', function () {
 	echo '.upw-scl-d-empty { color: #787c82; text-align: center; margin-top: 60px; }';
 	echo '.upw-scl-d-empty .dashicons { font-size: 42px; width: 42px; height: 42px; color: #c3c4c7; margin-bottom: 10px; }';
 	echo '.upw-scl-d-head { display: flex; align-items: center; gap: 12px; }';
-	echo '.upw-scl-d-icon { width: 48px; height: 48px; flex: 0 0 48px; display: flex; align-items: center; justify-content: center; border: 1px solid #e2e4e7; border-radius: 8px; background: #fff; }';
-	echo '.upw-scl-d-icon svg, .upw-scl-d-icon img { width: 30px; height: 30px; }';
-	echo '.upw-scl-d-icon .dashicons { font-size: 30px; width: 30px; height: 30px; color: #2271b1; }';
+	echo '.upw-scl-d-icon { width: 40px; height: 40px; flex: 0 0 40px; display: flex; align-items: center; justify-content: center; border: 1px solid #e2e4e7; border-radius: 8px; background: #fff; }';
+	echo '.upw-scl-d-icon svg, .upw-scl-d-icon img { width: 16px; height: 16px; }';
+	echo '.upw-scl-d-icon .dashicons { font-size: 18px; width: 18px; height: 18px; color: #a7aaad; }';
 	echo '.upw-scl-d-title { font-size: 17px; font-weight: 700; color: #1d2327; margin: 0 0 4px; line-height: 1.2; }';
 	echo '.upw-scl-d-pill { display: inline-block; font-size: 11px; font-weight: 600; color: #3858a6; background: #eef2fb; border-radius: 999px; padding: 2px 9px; }';
 	echo '.upw-scl-d-pill--dl { color: #8a5a00; background: #fdf3e2; }';
@@ -537,8 +537,7 @@ add_action( 'admin_head', function () {
 	echo '.upw-scl-card__check { position: absolute; top: 0; left: 0; padding: 7px; line-height: 0; cursor: pointer; }';
 	echo '.upw-scl-card__check input { margin: 0 !important; }';
 	echo '.upw-scl-card__badge { position: absolute; top: 6px; right: 6px; color: #00a32a; display: none; pointer-events: none; }';
-	echo '.upw-scl-card.is-active .upw-scl-card__badge, .upw-scl-card.is-download .upw-scl-card__badge { display: block; }';
-	echo '.upw-scl-card.is-download:not(.is-active) .upw-scl-card__badge { color: #8a5a00; }';
+	echo '.upw-scl-card.is-active .upw-scl-card__badge { display: block; }';
 	echo '.upw-scl-card__badge .dashicons { font-size: 16px; width: 16px; height: 16px; }';
 	echo '.upw-scl-intro { margin: 0; padding: 12px 18px 0; color: #646970; font-size: 13px; }';
 
@@ -549,10 +548,31 @@ add_action( 'admin_head', function () {
 	echo '.upw-scl-bar .upw-scl-reset { margin-left: auto; }';
 	echo '.upw-scl-msg { flex: 0 0 auto; display: flex; align-items: center; gap: 10px; padding: 9px 18px; font-size: 13px; background: #edfaef; color: #005c12; border-top: 1px solid #b8e6bf; }';
 	echo '.upw-scl-msg.is-error { background: #fcf0f1; color: #8a1f1f; border-color: #f2c3c5; }';
-	echo '.upw-scl-card__icon { width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; }';
-	echo '.upw-scl-card__icon svg, .upw-scl-card__icon img { width: 26px; height: 26px; }';
-	echo '.upw-scl-card__icon .dashicons { font-size: 26px; width: 26px; height: 26px; color: #a7aaad; }';
+	echo '.upw-scl-card__icon { width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; }';
+	echo '.upw-scl-card__icon svg, .upw-scl-card__icon img { width: 16px; height: 16px; }'; // the size they have in the builder's tabs: they are drawn for 16px and look like pixel art any larger
+	echo '.upw-scl-card__icon .dashicons { font-size: 18px; width: 18px; height: 18px; color: #a7aaad; }';
 	echo '.upw-scl-card__title { font-size: 12px; font-weight: 600; color: #1d2327; line-height: 1.3; }';
+
+	// The mark on an element that is not on this site yet.
+	echo '.upw-scl-card__dl { position: absolute; top: 8px; right: 8px; line-height: 0; pointer-events: none; }';
+	echo '.upw-scl-card.is-active .upw-scl-card__dl { display: none; }';
+	echo '.upw-scl-card__dl svg { width: 14px; height: 14px; fill: #646970; }';
+
+	// The moving preview in the detail panel.
+	echo '.upw-scl-d-media { margin: -22px -22px 18px; aspect-ratio: 16 / 10; background: #f0f0f1; }';
+	echo '.upw-scl-d-video { display: block; width: 100%; height: 100%; object-fit: cover; }';
+	echo '.upw-scl-v { margin-top: 22px; }';
+	echo '.upw-scl-v h4 { margin: 0 0 6px; font-size: 13px; color: #1d2327; }';
+	echo '.upw-scl-v-item { border-top: 1px solid #e2e4e7; }';
+	echo '.upw-scl-v-name { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 0; border: 0; background: none; font: inherit; font-size: 13px; font-weight: 600; color: #2271b1; text-align: left; cursor: pointer; }';
+	echo '.upw-scl-v-item.is-open .upw-scl-v-name { color: #1d2327; }';
+	echo '.upw-scl-v-name img { width: 56px; height: 35px; object-fit: cover; border-radius: 3px; }';
+	echo '.upw-scl-v-more { padding-bottom: 14px; }';
+	echo '.upw-scl-v-more p { margin: 0 0 10px; font-size: 13px; line-height: 1.55; color: #3c434a; }';
+	echo '.upw-scl-v-more dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0 0 12px; font-size: 12px; line-height: 1.45; }';
+	echo '.upw-scl-v-more dt { font-weight: 600; color: #1d2327; } .upw-scl-v-more dd { margin: 0; color: #50575e; }';
+	echo '.upw-scl-v-more .upw-scl-v-needs { font-size: 12px; font-weight: 600; color: #8a5a00; }';
+	echo '.upw-scl-v-act { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; font-size: 13px; }';
 
 	// Buttons (used in the detail panel).
 	echo '.upw-scl-btn { cursor: pointer; border-radius: 3px; border: 1px solid #2271b1; background: #2271b1; color: #fff; font-size: 13px; line-height: 1; padding: 9px 16px; }';
@@ -609,19 +629,20 @@ add_action( 'fw:ext:page-builder:item-type:simple:enqueue_static', function () {
 		'groups'        => wp_list_pluck( upw_sc_picker_groups(), 'types' ),
 		'library'       => $library,
 		'libraryUrl'    => upw_sc_picker_library_url(),
-		'demos'         => upw_sc_picker_demo_paths(),
+		'demos'         => array_merge( upw_sc_picker_demo_paths(), upw_sc_picker_samples() ),
+		'previews'      => upw_sc_picker_previews(),
 		'activateNonce' => wp_create_nonce( 'upw_sc_picker_activate' ),
 		'ajaxUrl'       => admin_url( 'admin-ajax.php' ),
 		'l10n'          => array(
 			'library'            => __( 'Shortcodes Library', 'fw' ),
 			'tab'                => __( 'Shortcodes', 'fw' ),
-			'hint'               => __( 'Choose which elements appear in your element list. Activate the extra ones you want, or insert one straight into the page.', 'fw' ),
+			'hint'               => __( 'Choose which elements appear in your element list. Activate the extra ones you want, or insert one straight into the page. Those with a download sign are fetched first.', 'fw' ),
 			'noMatch'            => __( 'No elements match.', 'fw' ),
-			'availableToInstall' => __( 'Download more', 'fw' ),
-			'intro'              => __( 'Extra elements, kept out of the builder until you want them. Activate one to add it to the element list.', 'fw' ),
+			'toDownload'         => __( 'To download', 'fw' ),
+			'intro'              => __( 'Extra elements, kept out of the builder until you want them. Activate one to add it to the element list; those with a download sign are fetched first.', 'fw' ),
 			'selectPrompt'       => __( 'Select an element to see what it does and add it to your picker.', 'fw' ),
 			'noneToManage'       => __( 'Every element is already in the picker.', 'fw' ),
-			'search'             => __( 'Search elements…', 'fw' ),
+			'search'             => __( 'Search elements and effects…', 'fw' ),
 			'close'              => __( 'Close', 'fw' ),
 			'activate'           => __( 'Activate', 'fw' ),
 			'activating'         => __( 'Activating…', 'fw' ),
@@ -629,8 +650,14 @@ add_action( 'fw:ext:page-builder:item-type:simple:enqueue_static', function () {
 			'activated'          => __( 'Activated', 'fw' ),
 			'insert'             => __( 'Insert into page', 'fw' ),
 			'viewDemo'           => __( 'See it in action on the demo site', 'fw' ),
+			'viewSample'         => __( 'See it in action on a sample site', 'fw' ),
 			'inUse'              => __( 'In use on your site', 'fw' ),
 			'inUseHint'          => __( 'It can be deactivated once no page, draft or template uses it.', 'fw' ),
+			'always'             => __( 'Always in your element list', 'fw' ),
+			'versions'           => __( 'Ready-made versions', 'fw' ),
+			'oneVersion'         => __( 'Ready-made version', 'fw' ),
+			/* translators: %d is how many versions. */
+			'versionDownload'    => __( 'Download the element first, then add this version.', 'fw' ),
 			'deactivate'         => __( 'Deactivate', 'fw' ),
 			'delete'             => __( 'Delete', 'fw' ),
 			'deleting'           => __( 'Deleting…', 'fw' ),
@@ -714,13 +741,59 @@ add_action( 'wp_ajax_upw_sc_picker_activate', function () {
  */
 function upw_sc_picker_demo_paths() {
 	$map = array();
-	foreach ( array( 'section','flexbox','section-classic','bleed-section','masonry-section','container','special-heading','text-block','text-expander','divider','notification','table','toc','code-block','calendar','widget-area','media-image','media-video','gallery','image-box','image-content','before-after','image-hotspots','video-popup','map','icon','accordion','tabs','carousel','countdown','loan-calculator','counter','progress','flip-box','modal-popup','tooltip','timeline','button','call-to-action','icon-box','team-member','testimonials','posts','pricing-table','social-share','nav-menu','site-logo','site-search','social-icons','instagram','menu-toggle','column','blockquote','highlight-text','tag-list','avatar','author-box','business-info','feature-list','post-carousel','star-rating','logo-grid','newsletter','contact-form','audio-player','comparison-table','lottie','scroll-to-top','steps' ) as $slug ) {
+	foreach ( array( 'section','flexbox','section-classic','bleed-section','masonry-section','container','special-heading','text-block','text-expander','divider','notification','table','toc','code-block','calendar','widget-area','media-image','media-video','gallery','image-box','image-content','before-after','image-hotspots','video-popup','map','icon','accordion','tabs','carousel','countdown','loan-calculator','counter','progress','flip-box','modal-popup','tooltip','timeline','button','call-to-action','icon-box','team-member','testimonials','posts','pricing-table','social-share','nav-menu','site-logo','site-search','social-icons','instagram','menu-toggle','column','blockquote','highlight-text','tag-list','avatar','author-box','business-info','feature-list','post-carousel','star-rating','logo-grid','newsletter','contact-form','audio-player','comparison-table','lottie','scroll-to-top','steps','animated-heading' ) as $slug ) {
 		$map[ str_replace( '-', '_', $slug ) ] = 'shortcodes/' . $slug;
 	}
-	foreach ( array( 'interactive-reveal', 'parallax-scene', 'image-scroll-choreography', 'text-scroll-choreography', 'model-viewer', 'rive', 'studio-scene' ) as $slug ) {
+	foreach ( array( 'interactive-reveal', 'parallax-scene', 'image-scroll-choreography', 'text-scroll-choreography', 'model-viewer', 'rive', 'studio-scene', 'hover-image-list', 'image-trail', 'particle-effects', 'product-builder', 'shade-picker' ) as $slug ) {
 		$map[ str_replace( '-', '_', $slug ) ] = 'animation-engine/' . $slug;
 	}
 	$map['gallery_3d']     = 'motion-gallery';
 	$map['classic_layout'] = 'shortcodes/section-classic';
 	return apply_filters( 'upw_sc_picker_demo_paths', $map );
+}
+
+/**
+ * The live sample each downloadable element names in the Library catalog (its `sample`, a full address).
+ *
+ * @return array tag => URL
+ */
+function upw_sc_picker_samples() {
+	$map     = array();
+	$catalog = function_exists( 'upw_sc_lib_catalog' ) ? upw_sc_lib_catalog() : array();
+	foreach ( isset( $catalog['shortcodes'] ) ? (array) $catalog['shortcodes'] : array() as $slug => $it ) {
+		$url = is_array( $it ) && ! empty( $it['sample'] ) ? esc_url_raw( $it['sample'], array( 'https' ) ) : '';
+		if ( '' !== $url ) {
+			$map[ str_replace( '-', '_', $slug ) ] = $url;
+		}
+	}
+	return $map;
+}
+
+/**
+ * The moving preview of an element that has none on this site: a short clip and its first picture, online, so the
+ * plugin stays small. From the Library catalog (`preview` and `preview_poster`, full addresses); else the film of the
+ * template its `sample` names. The browser fetches a clip only when its element is opened in the detail panel.
+ *
+ * @return array tag => array( 'video' => URL, 'poster' => URL )
+ */
+function upw_sc_picker_previews() {
+	$map     = array();
+	$catalog = function_exists( 'upw_sc_lib_catalog' ) ? upw_sc_lib_catalog() : array();
+	foreach ( isset( $catalog['shortcodes'] ) ? (array) $catalog['shortcodes'] : array() as $slug => $it ) {
+		if ( ! is_array( $it ) ) {
+			continue;
+		}
+		$video  = ! empty( $it['preview'] ) ? $it['preview'] : '';
+		$poster = ! empty( $it['preview_poster'] ) ? $it['preview_poster'] : '';
+		if ( '' === $video && ! empty( $it['sample'] ) && preg_match( '#^https://templates\.unysonplus\.com/([a-z0-9-]+)/#', $it['sample'], $m ) ) {
+			$video  = 'https://templates.unysonplus.com/_gallery/' . $m[1] . '/thumb.mp4';
+			$poster = 'https://templates.unysonplus.com/_gallery/' . $m[1] . '/phone/thumb-poster.webp';
+		}
+		$video = esc_url_raw( $video, array( 'https' ) );
+		if ( '' !== $video ) {
+			$map[ str_replace( '-', '_', $slug ) ] = array( 'video' => $video, 'poster' => esc_url_raw( $poster, array( 'https' ) ) );
+		}
+	}
+	/** Filters the online previews in the Library's Shortcodes tab: tag => array( video, poster ). */
+	return apply_filters( 'upw_sc_picker_previews', $map );
 }

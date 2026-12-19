@@ -52,12 +52,18 @@
 		}
 	}
 
+	// Shown when an element has no picture, or its picture cannot be fetched: the shared download sign, never a broken image.
+	var NO_THUMB = '<div class="upw-scl-card__thumb upw-scl-card__thumb--none"><svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 16 16" fill="#b3b3b3" shape-rendering="crispEdges" aria-hidden="true"><path d="M7 1h2v5h3v1h-1v1h-1v1H9v1H7V9H6V8H5V7H4V6h3zM1 11h2v2h10v-2h2v4H1z"/></svg></div>';
+	document.addEventListener( 'error', function ( e ) {
+		if ( e.target.matches && e.target.matches( 'img.upw-scl-card__thumb' ) ) { $( e.target ).replaceWith( NO_THUMB ); }
+	}, true ); // an image's error event does not bubble
+
 	function card( it ) {
 		var isUpdate    = it.state === 'update';
 		var isInstalled = it.state === 'installed' || isUpdate;
 		var thumb = it.thumb_url
 			? '<img class="upw-scl-card__thumb" src="' + esc( it.thumb_url ) + '" alt="" loading="lazy" />'
-			: '<div class="upw-scl-card__thumb upw-scl-card__thumb--none"></div>';
+			: NO_THUMB;
 
 		var btn;
 		if ( isUpdate ) {

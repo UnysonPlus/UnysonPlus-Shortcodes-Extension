@@ -68,6 +68,58 @@ class FW_Shortcodes_Addons {
 	}
 
 	/* ------------------------------------------------------------------ *
+	 * What an add-on needs (its library.json)
+	 * ------------------------------------------------------------------ */
+
+	/**
+	 * A "requires" value as array( 'extensions' => array( name => lowest version ), 'shortcodes' => folders ).
+	 */
+	public static function clean_needs( $raw ) {
+		$out = array( 'extensions' => array(), 'shortcodes' => array() );
+		foreach ( is_array( $raw ) && isset( $raw['extensions'] ) && is_array( $raw['extensions'] ) ? $raw['extensions'] : array() as $name => $min ) {
+			$out['extensions'][ sanitize_key( $name ) ] = preg_replace( '/[^0-9.]/', '', (string) $min );
+		}
+		foreach ( is_array( $raw ) && isset( $raw['shortcodes'] ) && is_array( $raw['shortcodes'] ) ? $raw['shortcodes'] : array() as $folder ) {
+			$out['shortcodes'][] = sanitize_key( $folder );
+		}
+		return $out;
+	}
+
+	private static function read_needs( $path ) {
+		$json = is_file( $path . '/library.json' ) ? json_decode( (string) @file_get_contents( $path . '/library.json' ), true ) : null;
+		return self::clean_needs( is_array( $json ) && isset( $json['requires'] ) ? $json['requires'] : null );
+	}
+
+	/**
+	 * The first extension in $needs that is not ready here: array( name, lowest version, version here or '' when off ).
+	 *
+	 * @return array|null null when every one is on and new enough
+	 */
+	public static function unmet( $needs ) {
+		$on = fw()->extensions->get_all();
+		foreach ( $needs['extensions'] as $name => $min ) {
+			$have = isset( $on[ $name ] ) ? (string) $on[ $name ]->manifest->get_version() : '';
+			if ( '' === $have || ( '' !== $min && version_compare( $have, $min, '<' ) ) ) { return array( $name, $min, $have ); }
+		}
+		return null;
+	}
+
+	/**
+	 * May this folder's shortcode load now? One that belongs to an extension waits while that extension is
+	 * off, exactly as when it was part of it. An extension too old for it still holds its own copy.
+	 */
+	public static function ready( $path ) {
+		return null === self::unmet( self::needs( $path ) );
+	}
+
+	/** What the add-on in this folder needs, as clean_needs() gives it. */
+	public static function needs( $path ) {
+		$list   = self::all();
+		$folder = basename( $path );
+		return isset( $list[ $folder ]['needs'] ) ? $list[ $folder ]['needs'] : self::read_needs( $path );
+	}
+
+	/* ------------------------------------------------------------------ *
 	 * Record + backup
 	 * ------------------------------------------------------------------ */
 
@@ -81,6 +133,7 @@ class FW_Shortcodes_Addons {
 		$list[ $folder ] = array(
 			'source'  => self::source_of( $path ),
 			'version' => is_file( $path . '/.upw-version' ) ? trim( (string) @file_get_contents( $path . '/.upw-version' ) ) : '',
+			'needs'   => self::read_needs( $path ),
 		);
 		update_option( self::OPTION, $list, true );
 		self::clear_failed( $folder );
