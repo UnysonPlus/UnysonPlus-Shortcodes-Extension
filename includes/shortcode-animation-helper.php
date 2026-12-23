@@ -1094,7 +1094,12 @@ add_action( 'wp_footer', function () {
     // overlay would. Keyboard focus can still reach one, which scrolls it into view and fires its reveal.
     // Exit Animation: an exit is its entrance's keyframes run backwards (.sc-anim-exit), and once it has
     // played the element stays hidden (.sc-anim-gone) until it comes back on screen.
-    $inline_css = '.sc-anim-pending{opacity:0;pointer-events:none;}'
+    //
+    // Only while scripts run: sc-animations.js is the only thing that removes .sc-anim-pending, so with
+    // JavaScript off (a blocked script, a reader mode, a crawler that does not run it) every animated
+    // section would stay invisible for good. A browser too old for `scripting` skips the block and simply
+    // shows the element before it animates in.
+    $inline_css = '@media (scripting: enabled){.sc-anim-pending{opacity:0;pointer-events:none;}}'
                 . '.sc-anim-pending.animate__animated{opacity:1;pointer-events:auto;}'
                 . '.animate__animated.sc-anim-exit{animation-direction:reverse !important;}'
                 . '.sc-anim-gone{opacity:0 !important;pointer-events:none !important;}'
