@@ -45,7 +45,8 @@ if ( $source === 'self_hosted' ) {
 	$loop        = $sw( $self_v['loop'] ?? 'no' );
 	$controls    = $sw( $self_v['controls'] ?? 'yes' );
 	$playsinline = $sw( $self_v['playsinline'] ?? 'yes' );
-	$preload     = in_array( ( $self_v['preload'] ?? 'metadata' ), array( 'auto', 'metadata', 'none' ), true ) ? $self_v['preload'] : 'metadata';
+	$preload_raw = $self_v['preload'] ?? 'metadata';
+	$preload     = in_array( $preload_raw, array( 'auto', 'metadata', 'none' ), true ) ? $preload_raw : 'metadata';
 	$object_fit  = ( ( $self_v['object_fit'] ?? 'contain' ) === 'cover' ) ? 'cover' : 'contain';
 
 	$flags = '';
