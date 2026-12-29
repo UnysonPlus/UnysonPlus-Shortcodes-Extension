@@ -64,6 +64,13 @@ class FW_Container_Type_Animation_Stack extends FW_Container_Type {
 			$catalog_seen  = array();
 			$any_active    = false;
 
+			// The slots of a multi-instance card (twelve Background layers) are the same picker
+			// twelve times: share their lazy choice schemas instead of repeating them in each slot.
+			$share = class_exists( 'FW_Option_Type_Multi_Picker' ) && method_exists( 'FW_Option_Type_Multi_Picker', 'lazy_scope_begin' );
+			if ( $share ) {
+				FW_Option_Type_Multi_Picker::lazy_scope_begin();
+			}
+
 			// PASS 1 — classify each card as active/inactive by its saved picker value. Active cards
 			// show; inactive ones render the same but carry an `is-hidden` class until "added".
 			$active_map = array();
@@ -176,9 +183,11 @@ class FW_Container_Type_Animation_Stack extends FW_Container_Type {
 				}
 			}
 
+			$shared = $share ? FW_Option_Type_Multi_Picker::lazy_scope_scripts( FW_Option_Type_Multi_Picker::lazy_scope_end() ) : '';
+
 			// Nothing to organize (no picker fields) → just render passthrough untouched.
 			if ( empty( $catalog_items ) ) {
-				$html .= $passthrough;
+				$html .= $passthrough . $shared;
 				continue;
 			}
 
@@ -190,6 +199,7 @@ class FW_Container_Type_Animation_Stack extends FW_Container_Type {
 				. '<div class="upw-anim-cards">' . $cards . '</div>'
 				. $this->render_inserter( $catalog_items )
 				. $passthrough
+				. $shared
 				. '</div>';
 		}
 
