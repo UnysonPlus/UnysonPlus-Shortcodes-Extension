@@ -100,7 +100,9 @@ function upw_sc_lib_catalog( $force = false ) {
 		if ( is_array( $cached ) ) { return $cached; }
 	}
 
-	$res  = wp_remote_get( upw_sc_lib_catalog_url(), array( 'timeout' => 15 ) );
+	// A forced fetch asks past the CDN's short cache too (a release can land minutes before someone installs it).
+	$url  = $force ? add_query_arg( 'fresh', time(), upw_sc_lib_catalog_url() ) : upw_sc_lib_catalog_url();
+	$res  = wp_remote_get( $url, array( 'timeout' => 15 ) );
 	$ok   = ! is_wp_error( $res ) && 200 === (int) wp_remote_retrieve_response_code( $res );
 	$data = $ok ? json_decode( (string) wp_remote_retrieve_body( $res ), true ) : null;
 
@@ -280,21 +282,30 @@ function upw_sc_lib_install( $slug ) {
 		if ( is_wp_error( $r ) ) { return $r; }
 	}
 
-	$url   = upw_sc_lib_resolve_url( $catalog, $entry['payload'] );
-	if ( '' === $url ) { return new WP_Error( 'no_payload', __( 'No download available for this shortcode.', 'fw' ) ); }
-
 	require_once ABSPATH . 'wp-admin/includes/file.php';
 
-	$tmp = download_url( $url, 60 );
-	if ( is_wp_error( $tmp ) ) { return $tmp; }
-
-	// Integrity: the payload must match the catalog's sha256 (when present).
-	if ( '' !== $entry['sha256'] ) {
-		$got = strtolower( (string) hash_file( 'sha256', $tmp ) );
-		if ( $got !== $entry['sha256'] ) {
-			@unlink( $tmp );
-			return new WP_Error( 'checksum', __( 'Download failed an integrity check (checksum mismatch).', 'fw' ) );
+	// Integrity: the payload must match the catalog's sha256 (when present). Just after a release the stored catalog
+	// and the zip host's cache can disagree for a few minutes, so a mismatch fetches the catalog afresh and tries once
+	// more. The zip address carries its checksum, so a new zip never comes from an old cached copy.
+	$tmp = '';
+	for ( $try = 0; $try < 2; $try++ ) {
+		if ( $try ) {
+			$catalog = upw_sc_lib_catalog( true );
+			if ( empty( $catalog['shortcodes'][ $slug ] ) ) { return new WP_Error( 'unknown', __( 'Unknown shortcode.', 'fw' ) ); }
+			$entry = $catalog['shortcodes'][ $slug ];
 		}
+		$url = upw_sc_lib_resolve_url( $catalog, $entry['payload'] );
+		if ( '' === $url ) { return new WP_Error( 'no_payload', __( 'No download available for this shortcode.', 'fw' ) ); }
+		if ( '' !== $entry['sha256'] ) { $url = add_query_arg( 'v', substr( $entry['sha256'], 0, 12 ), $url ); }
+
+		$tmp = download_url( $url, 60 );
+		if ( is_wp_error( $tmp ) ) { return $tmp; }
+		if ( '' === $entry['sha256'] || strtolower( (string) hash_file( 'sha256', $tmp ) ) === $entry['sha256'] ) { break; }
+		@unlink( $tmp );
+		$tmp = '';
+	}
+	if ( '' === $tmp ) {
+		return new WP_Error( 'checksum', __( 'Download failed an integrity check (checksum mismatch).', 'fw' ) );
 	}
 
 	// Extract into a staging dir; the zip carries `<slug>/` at its root.
