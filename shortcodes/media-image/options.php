@@ -143,6 +143,13 @@ $options = [
                             'high' => __( 'High (above the fold)', 'fw' ),
                         ],
                     ],
+                    'display_sizes' => [
+                        'type'  => 'text',
+                        'label' => __( 'Displayed Width (sizes)', 'fw' ),
+                        'desc'  => __( 'How wide the image is actually shown, so each screen downloads the right file. Example: (max-width: 760px) 34vw, 313px. Leave blank for the default.', 'fw' ),
+                        'help'  => __( 'The value of the image\'s "sizes" attribute. Use it when the image is shown much smaller than its file, for example a tall photo in a narrow column: without it a phone may download a file several times larger than it needs. Write media conditions and widths separated by commas, the last one without a condition. It does not change how the image looks.', 'fw' ),
+                        'value' => '',
+                    ],
                 ],
             ],
             'image-link-group' => [

@@ -9,7 +9,7 @@ $manifest['description'] = __(
 	'fw' 
 );
 
-$manifest['version'] = '1.16.80';
+$manifest['version'] = '1.16.81';
 $manifest['display']     = false;
 $manifest['standalone']  = true;
 
@@ -38,6 +38,12 @@ $manifest['requires_wp']  = '5.8';
 /**
  * Changelog
  * -----------------------------------------------------------------------------
+ * 1.16.81 - Image element: Displayed Width (sizes). A new Content option (display_sizes) sets the
+ *          image's sizes attribute, so a picture shown much smaller than its file (a tall photo
+ *          in a narrow column) no longer makes phones download a file several times too large.
+ *          Blank keeps WordPress's default; it also applies to the tablet / phone picture
+ *          sources and the hoisted preload. It does not change how the image looks.
+ *
  * 1.16.70 - The Shortcodes Library is a tab of the page builder's Library window (it keeps its own
  *          window with a Page Builder older than 1.7.31). Motion Gallery starts activated on a site
  *          where nobody has chosen elements yet; filter upw_sc_picker_default_activated.

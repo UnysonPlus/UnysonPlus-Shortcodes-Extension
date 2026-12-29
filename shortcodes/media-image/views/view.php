@@ -95,9 +95,16 @@ $image_fit      = ( isset( $atts['image_fit'] ) && 'contain' === $atts['image_fi
 $focal_position = ( '' !== $image_ratio && isset( $atts['focal_position'] ) && '' !== trim( (string) $atts['focal_position'] ) )
 	? trim( (string) $atts['focal_position'] ) : 'center center';
 
+// Displayed Width (sizes): tells the browser how wide the image is really shown, so
+// it picks the smallest srcset file that is sharp enough. Only the characters a sizes
+// value can hold are kept.
+$display_sizes = isset( $atts['display_sizes'] ) ? (string) $atts['display_sizes'] : '';
+$display_sizes = trim( preg_replace( '/\s+/', ' ', preg_replace( '/[^a-zA-Z0-9 ()%.,:+*\/\-]/', '', $display_sizes ) ) );
+
 $img_html = fw_image_tag(
 	$attachment_id ? $attachment_id : $image_url,
 	array(
+		'sizes'           => $display_sizes,
 		'width'           => isset( $atts['width'] ) ? $atts['width'] : '',
 		'height'          => isset( $atts['height'] ) ? $atts['height'] : '',
 		'class'           => implode( ' ', $img_classes ),

@@ -34,6 +34,7 @@ both of which flatten on save.
 | `image` | `upload` | — | Featured image (WP attachment — saved shape `{ attachment_id, url }`) |
 | `width` | `unit-input` (`px`/`%`/`vw`/`rem`/`em`; inside `size` group) | `{value:300,unit:'px'}` | Image width. Compiled to a CSS length applied as inline `style`. When **both** width+height are `px` the source is cropped via `fw_resize`; the px value also becomes the HTML `width` attr (CLS). Non-px units only scale display |
 | `height` | `unit-input` (`px`/`%`/`vh`/`rem`/`em`; inside `size` group) | `{value:200,unit:'px'}` | Image height. Same rules as width. Leave the number blank to let height follow the width |
+| `display_sizes` | `text` (inside `loading` group) | `''` | The image's `sizes` attribute (how wide it is really shown), e.g. `(max-width: 760px) 34vw, 313px`. Blank = WordPress's default. Passed to `fw_image_tag()` as `sizes` after stripping every character a sizes value cannot hold. Changes which srcset file is downloaded, never the layout |
 | `link` | `text` (inside `image-link-group`) | — | URL to wrap the image in. Empty = no link |
 | `target` | `switch` (`_blank` / `_self`; inside `image-link-group`) | `_self` | New window or same |
 
