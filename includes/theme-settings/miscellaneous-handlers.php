@@ -16,60 +16,125 @@
 if ( ! function_exists( 'fw_admin_safe_custom_css' ) ) :
 	/**
 	 * Make site Custom CSS wp-admin-safe. misc_custom_css is folded into the shared presets stylesheet,
-	 * which the page builder ALSO loads in wp-admin (canvas WYSIWYG) — so an unscoped top-level `body` /
-	 * `html` rule (background, overflow, …) would repaint the EDITOR chrome ("the front end leaked into
-	 * the backend"). This rewrites those global selectors to front-end-only variants
-	 * (`body:where(:not(.wp-admin))`, `html:where(:not(:has(.wp-admin)))`) so a global rule can never leak into the admin,
-	 * while class/id/descendant rules (`.pb-*`, `.upwc-*`, `#x`) are left untouched so they still skin the
-	 * builder canvas. Applies to ALL Custom CSS — hand-written OR emitted by the Site Converter — so this
-	 * cannot recur regardless of who wrote the CSS. Already-scoped selectors are left alone (idempotent).
+	 * which also loads in wp-admin (admin_enqueue_scripts) — so a global rule would restyle the admin
+	 * itself ("the front end leaked into the backend"). Every top-level selector that starts with:
+	 *
+	 *   html / body      → html:where(:not(:has(.wp-admin)))…  /  body:where(:not(.wp-admin))…
+	 *   an element name  → :where(body:not(.wp-admin)) h2, …   (h1-h6, p, a, ul li, img, …)
+	 *
+	 * so it applies on the front end only, at the same specificity (:where adds none). Class, id,
+	 * attribute, :root and * selectors are left as they are (they skin the builder canvas on purpose).
+	 * Rules inside @media / @supports / @layer / @container are scoped the same way; @keyframes,
+	 * @font-face, @page, @property and nested (&) rules are not touched. Already-scoped selectors are
+	 * left alone (idempotent). Applies to ALL Custom CSS, hand-written or emitted by the Site Converter.
 	 *
 	 * @param string $css
 	 * @return string
 	 */
 	function fw_admin_safe_custom_css( $css ) {
 		$css = (string) $css;
-		// Fast bail: nothing to scope unless a body/html token is present.
-		if ( '' === trim( $css ) || ( false === stripos( $css, 'body' ) && false === stripos( $css, 'html' ) ) ) {
+		if ( '' === trim( $css ) ) {
 			return $css;
 		}
-		// Rewrite each rule's selector list (a run of chars after `}`/start, up to `{`, that isn't an @-rule).
-		return (string) preg_replace_callback(
-			'/(^|\})([^{}@]*)\{/s',
-			function ( $m ) {
-				$sel = $m[2];
-				if ( ! preg_match( '/(^|[\s,])(body|html)\b/i', $sel ) ) {
-					return $m[0]; // no body/html at a selector head → leave untouched
+		$out   = '';
+		$buf   = '';          // the text since the last { } or ;
+		$stack = array();     // 'group' (rules inside), 'rule' (declarations), 'other' (an at-rule with no rules inside)
+		$len   = strlen( $css );
+		for ( $i = 0; $i < $len; $i++ ) {
+			$c = $css[ $i ];
+			if ( '/' === $c && '*' === ( $css[ $i + 1 ] ?? '' ) ) { // a comment, kept as it is
+				$e    = strpos( $css, '*/', $i + 2 );
+				$e    = false === $e ? $len : $e + 2;
+				$buf .= substr( $css, $i, $e - $i );
+				$i    = $e - 1;
+				continue;
+			}
+			if ( '"' === $c || "'" === $c ) { // a string, kept as it is
+				$j = $i + 1;
+				while ( $j < $len && $css[ $j ] !== $c ) {
+					$j += '\\' === $css[ $j ] ? 2 : 1;
 				}
-				$parts = explode( ',', $sel );
-				foreach ( $parts as &$p ) {
-					$t    = ltrim( $p );
-					$lead = substr( $p, 0, strlen( $p ) - strlen( $t ) ); // keep original leading whitespace
-					if ( preg_match( '/^html\b/i', $t ) ) {
-						// Normalise the LEGACY scope first. CSS that already carries
-						// `html:not(:has(.wp-admin))` - the Site Converter emits that form
-						// directly, and so did this function before the :where() change -
-						// would otherwise be scoped a SECOND time, leaving
-						// `html:where(...):not(:has(.wp-admin))`. That still matches the
-						// right documents, but the trailing bare :not() keeps contributing
-						// specificity, which is the exact bug :where() was adopted to end.
-						$t = preg_replace( '/^html:not\(:has\(\.wp-admin\)\)/i', 'html:where(:not(:has(.wp-admin)))', $t, 1 );
-						if ( false === strpos( $t, ':where(:not(:has(.wp-admin)))' ) ) {
-							$t = preg_replace( '/^html\b/i', 'html:where(:not(:has(.wp-admin)))', $t, 1 );
-						}
-					} elseif ( preg_match( '/^body\b/i', $t ) ) {
-						$t = preg_replace( '/^body:not\(\.wp-admin\)/i', 'body:where(:not(.wp-admin))', $t, 1 );
-						if ( false === strpos( $t, ':where(:not(.wp-admin))' ) ) {
-							$t = preg_replace( '/^body\b/i', 'body:where(:not(.wp-admin))', $t, 1 );
-						}
-					}
-					$p = $lead . $t;
+				$buf .= substr( $css, $i, $j - $i + 1 );
+				$i    = $j;
+				continue;
+			}
+			if ( '{' === $c ) {
+				$parent = $stack ? end( $stack ) : 'group';
+				$head   = ltrim( $buf );
+				if ( '' !== $head && '@' === $head[0] ) {
+					$stack[] = preg_match( '/^@(?:-[a-z]+-)?(media|supports|layer|container|document|scope)\b/i', $head ) ? 'group' : 'other';
+				} elseif ( 'group' === $parent ) {
+					$buf     = fw_admin_safe_selector_list( $buf );
+					$stack[] = 'rule';
+				} else {
+					$stack[] = 'other'; // a nested rule or a keyframe step
 				}
-				unset( $p );
-				return $m[1] . implode( ',', $parts ) . '{';
-			},
-			$css
-		);
+				$out .= $buf . '{';
+				$buf  = '';
+				continue;
+			}
+			if ( '}' === $c ) {
+				array_pop( $stack );
+				$out .= $buf . '}';
+				$buf  = '';
+				continue;
+			}
+			if ( ';' === $c ) {
+				$out .= $buf . ';';
+				$buf  = '';
+				continue;
+			}
+			$buf .= $c;
+		}
+		return $out . $buf;
+	}
+
+	/**
+	 * @internal Scope one rule's selector list (see fw_admin_safe_custom_css()).
+	 */
+	function fw_admin_safe_selector_list( $sel ) {
+		// Split on the commas between selectors, not those inside :is(h1, h2) or [data-x="a,b"].
+		$parts = array();
+		$depth = 0;
+		$cur   = '';
+		foreach ( str_split( (string) $sel ) as $ch ) {
+			if ( '(' === $ch || '[' === $ch ) {
+				$depth++;
+			} elseif ( ( ')' === $ch || ']' === $ch ) && $depth > 0 ) {
+				$depth--;
+			} elseif ( ',' === $ch && 0 === $depth ) {
+				$parts[] = $cur;
+				$cur     = '';
+				continue;
+			}
+			$cur .= $ch;
+		}
+		$parts[] = $cur;
+		foreach ( $parts as &$p ) {
+			// Keep the leading whitespace and any comments before the selector as they are.
+			preg_match( '#^((?:\s|/\*.*?\*/)*)(.*)$#s', $p, $mm );
+			$lead = $mm[1];
+			$t    = $mm[2];
+			if ( preg_match( '/^html\b/i', $t ) ) {
+				// Normalise the LEGACY scope first: CSS that already carries `html:not(:has(.wp-admin))`
+				// (the Site Converter emits that form) would otherwise be scoped a second time.
+				$t = preg_replace( '/^html:not\(:has\(\.wp-admin\)\)/i', 'html:where(:not(:has(.wp-admin)))', $t, 1 );
+				if ( false === strpos( $t, ':where(:not(:has(.wp-admin)))' ) ) {
+					$t = preg_replace( '/^html\b/i', 'html:where(:not(:has(.wp-admin)))', $t, 1 );
+				}
+			} elseif ( preg_match( '/^body\b/i', $t ) ) {
+				$t = preg_replace( '/^body:not\(\.wp-admin\)/i', 'body:where(:not(.wp-admin))', $t, 1 );
+				if ( false === strpos( $t, ':where(:not(.wp-admin))' ) ) {
+					$t = preg_replace( '/^body\b/i', 'body:where(:not(.wp-admin))', $t, 1 );
+				}
+			} elseif ( preg_match( '/^[a-z][a-z0-9-]*(?![a-z0-9-])/i', $t ) && ! preg_match( '/^(from|to)\s*$/i', $t ) ) {
+				// A bare element (h2, p a, ul > li): front end only.
+				$t = ':where(body:not(.wp-admin)) ' . $t;
+			}
+			$p = $lead . $t;
+		}
+		unset( $p );
+		return implode( ',', $parts );
 	}
 endif;
 
